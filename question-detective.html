@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Question Detective</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0a0a; min-height: 100vh; }
+#root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+
+const SCENARIOS = [
+  {
+    id: "witness", title: "THE BORED WITNESS", subtitle: "Homicide Division — Case #4471", emoji: "🕵️",
+    setting: "You are a detective investigating a murder at a downtown parking garage. Your only witness is a teenager who was sitting nearby eating chips the whole time. They clearly saw everything but could not be less interested.",
+    npcName: "Jordan", npcDesc: "Bored teenager, eating chips, barely making eye contact",
+    color: "#e63946", bgGrad: "linear-gradient(180deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)",
+    rounds: [
+      {
+        context: "The witness said 'stuff happened over there.' You want to know what specifically happened.",
+        options: [
+          { text: "What happened over there?", correct: true },
+          { text: "What did happen over there?", correct: false, errorType: "subject_q", explanation: "When the question word IS the subject — the thing doing the action — you don't add 'did.' Here, 'what' is the subject (what = the thing that happened). Just: 'What happened?'", drills: [
+            { prompt: "Someone broke the window. Ask WHAT broke it.", options: [{ text: "What broke the window?", correct: true }, { text: "What did break the window?", correct: false }], explanation: "'What' is the subject (the thing that broke it). No 'did': 'What broke the window?'" },
+            { prompt: "A loud noise woke everyone up. Ask WHAT woke them.", options: [{ text: "What woke everyone up?", correct: true }, { text: "What did wake everyone up?", correct: false }], explanation: "'What' is the subject. No 'did': 'What woke everyone up?'" },
+          ]},
+          { text: "What did happened over there?", correct: false, errorType: "double_past", explanation: "'Did' already makes this past tense. The main verb must be base form: 'happen,' not 'happened.' But also — this is a subject question, so you don't need 'did' at all. Just: 'What happened?'", drills: [
+            { prompt: "You want to ask what fell off the shelf.", options: [{ text: "What fell off the shelf?", correct: true }, { text: "What did fell off the shelf?", correct: false }], explanation: "Subject question + double past. 'What' is the subject, so no 'did.' Even with 'did,' it needs base form 'fall,' not 'fell.'" },
+            { prompt: "Somebody left the door open. Ask who.", options: [{ text: "Who left the door open?", correct: true }, { text: "Who did left the door open?", correct: false }], explanation: "'Who' is the subject. No 'did,' and 'did' + 'left' would be double past anyway." },
+          ]},
+          { text: "What was happened over there?", correct: false, errorType: "mix_helper", explanation: "'Was happened' sounds like passive voice, which changes the meaning entirely. You're not asking what was done TO something — you're asking what took place. Since 'what' is the subject, just: 'What happened?'", drills: [
+            { prompt: "An accident occurred on the highway. Ask what occurred.", options: [{ text: "What occurred on the highway?", correct: true }, { text: "What was occurred on the highway?", correct: false }], explanation: "'What' is the subject. 'Occurred' is active, not passive. No 'was': 'What occurred?'" },
+            { prompt: "Something went wrong with the plan. Ask what.", options: [{ text: "What went wrong?", correct: true }, { text: "What was went wrong?", correct: false }], explanation: "'What' is the subject. 'Went wrong' is active. No 'was': 'What went wrong?'" },
+          ]},
+        ],
+        correctResponse: "*crunch* Uh, I dunno, like two people were yelling at each other. Near a car or whatever. Then one of them like... pushed the other one? And drove off. *scrolls phone* Can I go now?",
+        wrongResponse: "*stares blankly* ...huh? I don't... what? Like, stuff happened. I already said that. *eats chip*",
+        clue: "Two people were arguing near a car. One pushed the other and drove away.",
+      },
+      {
+        context: "The witness said someone 'drove off.' You need details about the vehicle.",
+        options: [
+          { text: "What kind of car did he drive away in?", correct: true },
+          { text: "What kind of car did he drove away in?", correct: false, errorType: "double_past", explanation: "'Did' is already past tense. The main verb goes to base form: 'drive,' not 'drove.' 'Did' absorbs the past tense from the verb.", drills: [
+            { prompt: "Ask where she went after the meeting.", options: [{ text: "Where did she go after the meeting?", correct: true }, { text: "Where did she went after the meeting?", correct: false }], explanation: "'Did' + base form: 'go,' not 'went.'" },
+            { prompt: "Ask what he said to the manager.", options: [{ text: "What did he say to the manager?", correct: true }, { text: "What did he said to the manager?", correct: false }], explanation: "'Did' + base form: 'say,' not 'said.'" },
+          ]},
+          { text: "What kind car did he drive away in?", correct: false, errorType: "transfer", explanation: "The phrase is 'what kind OF car' — the 'of' is needed. In Russian you can say какая машина directly, but in English it's 'what kind of + noun.'", drills: [
+            { prompt: "Ask what type of jacket the man was wearing.", options: [{ text: "What type of jacket was he wearing?", correct: true }, { text: "What type jacket was he wearing?", correct: false }], explanation: "'What type OF jacket' — 'of' connects the classifier to the noun. Same: what kind of, what type of, what sort of." },
+            { prompt: "Ask what sort of noise they heard.", options: [{ text: "What sort of noise did they hear?", correct: true }, { text: "What sort noise did they hear?", correct: false }], explanation: "'What sort OF noise' — always 'of' between the classifier and noun." },
+          ]},
+          { text: "In what kind of car did he drive away?", correct: false, errorType: "preposition", explanation: "This is grammatically correct but stiff and unnatural. In everyday English, preposition goes at the END: 'What kind of car did he drive away IN?'", drills: [
+            { prompt: "Ask who she was talking to. Which is more natural?", options: [{ text: "Who was she talking to?", correct: true }, { text: "To whom was she talking?", correct: false }], explanation: "Preposition at the end is natural in spoken English: 'Who was she talking to?'" },
+            { prompt: "Ask what they were arguing about.", options: [{ text: "What were they arguing about?", correct: true }, { text: "About what were they arguing?", correct: false }], explanation: "Same — preposition at the end: 'What were they arguing about?'" },
+          ]},
+        ],
+        correctResponse: "It was like a white car? Small-ish. Had a dent on the front. I think the plate started with 7-K-something. I notice stuff sometimes. *shrugs*",
+        wrongResponse: "*looks up briefly* A car. It was... a car color. You know. Car-shaped. *goes back to phone*",
+        clue: "White car, small, dented front bumper. License plate starts with '7K.'",
+      },
+      {
+        context: "You need to know what the people were doing when the witness first noticed them.",
+        options: [
+          { text: "What were they doing when you first noticed them?", correct: true },
+          { text: "What did they doing when you first noticed them?", correct: false, errorType: "mix_helper", explanation: "'-ing' verbs go with 'was/were,' not 'did.' When you see -ing, the helper must be was/were. 'Did' takes base forms only: 'were doing.'", drills: [
+            { prompt: "She was running. Ask where.", options: [{ text: "Where was she running?", correct: true }, { text: "Where did she running?", correct: false }], explanation: "'Running' is -ing → needs 'was,' not 'did.'" },
+            { prompt: "He was carrying something. Ask what.", options: [{ text: "What was he carrying?", correct: true }, { text: "What did he carrying?", correct: false }], explanation: "'Carrying' = -ing → 'was,' not 'did.'" },
+          ]},
+          { text: "What were they do when you first noticed them?", correct: false, errorType: "wrong_form", explanation: "After 'were,' the verb needs -ing. 'Were' + base form doesn't work. It's 'were doing,' not 'were do.' The -ing makes it continuous.", drills: [
+            { prompt: "They were standing somewhere. Ask where.", options: [{ text: "Where were they standing?", correct: true }, { text: "Where were they stand?", correct: false }], explanation: "After 'were,' always -ing: 'were standing,' not 'were stand.'" },
+            { prompt: "He was waiting for someone. Ask who.", options: [{ text: "Who was he waiting for?", correct: true }, { text: "Who was he wait for?", correct: false }], explanation: "After 'was,' always -ing: 'was waiting,' not 'was wait.'" },
+          ]},
+          { text: "What they were doing when you first noticed them?", correct: false, errorType: "no_inversion", explanation: "Helper verb must come BEFORE the subject. 'They were' is statement order. Flip it: 'Were they' → 'What were they doing?'", drills: [
+            { prompt: "She was wearing a jacket. Ask what color.", options: [{ text: "What color was she wearing?", correct: true }, { text: "What color she was wearing?", correct: false }], explanation: "Helper before subject: 'was she,' not 'she was.'" },
+            { prompt: "They were talking about something. Ask what.", options: [{ text: "What were they talking about?", correct: true }, { text: "What they were talking about?", correct: false }], explanation: "Flip to question order: 'were they,' not 'they were.'" },
+          ]},
+        ],
+        correctResponse: "They were like... yelling at each other? The guy in the red jacket was getting really intense. The woman in the suit was pointing at him. Kinda loud, almost made me drop my chips.",
+        wrongResponse: "*shrugs* Doing stuff. People do stuff in parking garages. I was eating chips, I wasn't watching. *clearly was watching*",
+        clue: "The man was wearing a red jacket. The woman was in a business suit. They were yelling.",
+      },
+      {
+        context: "The witness mentioned yelling. You want to know what they were arguing about.",
+        options: [
+          { text: "Did you hear what they were arguing about?", correct: true },
+          { text: "Did you hear what were they arguing about?", correct: false, errorType: "embedded_inversion", explanation: "Question inside a question. The outer question ('Did you hear...') already has question structure. The inner part goes to STATEMENT order: 'what they were arguing about,' NOT 'what were they arguing about.'", drills: [
+            { prompt: "Combine: 'Do you know' + 'where did he go?'", options: [{ text: "Do you know where he went?", correct: true }, { text: "Do you know where did he go?", correct: false }], explanation: "Inner part = statement order: 'where he went,' not 'where did he go.'" },
+            { prompt: "Combine: 'Can you tell me' + 'what time did it happen?'", options: [{ text: "Can you tell me what time it happened?", correct: true }, { text: "Can you tell me what time did it happen?", correct: false }], explanation: "Inner clause = statement order: 'what time it happened.'" },
+          ]},
+          { text: "Did you hear what they were arguing?", correct: false, errorType: "preposition_drop", explanation: "You argue ABOUT something. Without 'about,' meaning changes — 'arguing something' means making a formal case. 'Arguing about something' = fighting over a topic.", drills: [
+            { prompt: "They were talking about the plan. Ask what.", options: [{ text: "What were they talking about?", correct: true }, { text: "What were they talking?", correct: false }], explanation: "You talk ABOUT something. Without 'about,' it's incomplete." },
+            { prompt: "She was looking at something. Ask what.", options: [{ text: "What was she looking at?", correct: true }, { text: "What was she looking?", correct: false }], explanation: "You look AT something. Preposition needed: 'looking at.'" },
+          ]},
+          { text: "Did you hear what did they argue about?", correct: false, errorType: "double_helper", explanation: "Two question structures: 'did you hear' and 'did they argue.' Only need one — the outer. Inner part = statement order: 'what they argued about.'", drills: [
+            { prompt: "Combine: 'Do you remember' + 'what did she say?'", options: [{ text: "Do you remember what she said?", correct: true }, { text: "Do you remember what did she say?", correct: false }], explanation: "Only outer question needs structure. Inner: 'what she said.'" },
+            { prompt: "Combine: 'Did you notice' + 'where did he park?'", options: [{ text: "Did you notice where he parked?", correct: true }, { text: "Did you notice where did he park?", correct: false }], explanation: "Inner clause = statement order: 'where he parked.'" },
+          ]},
+        ],
+        correctResponse: "Oh yeah they were super loud. The woman was like 'you owe me fifty thousand' and the dude was freaking out. Money stuff I guess. *crunch*",
+        wrongResponse: "They were saying... words? At each other? I had my earbuds in. Well, one earbud. *clearly was listening*",
+        clue: "The argument was about money. The woman said 'you owe me fifty thousand.'",
+      },
+      {
+        context: "You need to establish the timeline — when exactly this happened.",
+        options: [
+          { text: "What time did all of this happen?", correct: true },
+          { text: "What time all of this happened?", correct: false, errorType: "missing_helper", explanation: "Statement word order. Need 'did' before the subject: 'What time DID all of this happen?'", drills: [
+            { prompt: "Ask when the police arrived.", options: [{ text: "When did the police arrive?", correct: true }, { text: "When the police arrived?", correct: false }], explanation: "Need 'did' before subject: 'When DID the police arrive?'" },
+            { prompt: "Ask where the car went.", options: [{ text: "Where did the car go?", correct: true }, { text: "Where the car went?", correct: false }], explanation: "Add 'did' before subject: 'Where DID the car go?'" },
+          ]},
+          { text: "What time did all of this happened?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'happen,' not 'happened.'", drills: [
+            { prompt: "Ask how long the argument lasted.", options: [{ text: "How long did the argument last?", correct: true }, { text: "How long did the argument lasted?", correct: false }], explanation: "'Did' + base form: 'last,' not 'lasted.'" },
+            { prompt: "Ask when the ambulance arrived.", options: [{ text: "When did the ambulance arrive?", correct: true }, { text: "When did the ambulance arrived?", correct: false }], explanation: "'Did' + base form: 'arrive,' not 'arrived.'" },
+          ]},
+          { text: "What time was all of this happen?", correct: false, errorType: "mix_helper", explanation: "'Was' + base form 'happen' doesn't work. 'Was' needs -ing ('was happening') or a past participle. For a completed event: 'What time did this happen?'", drills: [
+            { prompt: "The meeting started late. Ask when.", options: [{ text: "When did the meeting start?", correct: true }, { text: "When was the meeting start?", correct: false }], explanation: "'Start' is base form → 'did,' not 'was.'" },
+            { prompt: "The alarm went off. Ask what time.", options: [{ text: "What time did the alarm go off?", correct: true }, { text: "What time was the alarm go off?", correct: false }], explanation: "'Go' is base form → 'did,' not 'was.'" },
+          ]},
+        ],
+        correctResponse: "Uhh like... *checks phone* ...I got here at like 6-ish? And it happened pretty soon after. So maybe 6:15? Time is a construct though honestly.",
+        wrongResponse: "Time? It was... today? Recently? I'm not great with time. *eats chip thoughtfully*",
+        clue: "The incident happened at approximately 6:15 PM.",
+      },
+      {
+        context: "You want to know if anyone else was present — another potential witness.",
+        options: [
+          { text: "Was anyone else nearby when it happened?", correct: true },
+          { text: "Did anyone else was nearby when it happened?", correct: false, errorType: "mix_helper", explanation: "'Did' and 'was' are both helpers — can't use both. Here you're asking about a STATE (being nearby). 'Was' is already the helper: 'Was anyone nearby?'", drills: [
+            { prompt: "Ask if somebody was watching.", options: [{ text: "Was somebody watching?", correct: true }, { text: "Did somebody was watching?", correct: false }], explanation: "'Was' is the helper. Don't add 'did' before it." },
+            { prompt: "Ask if the door was open.", options: [{ text: "Was the door open?", correct: true }, { text: "Did the door was open?", correct: false }], explanation: "'Was' handles it alone: 'Was the door open?'" },
+          ]},
+          { text: "Was anyone else nearby when did it happen?", correct: false, errorType: "embedded_extra_did", explanation: "Main question is fine. But 'when' introduces a time clause, not a separate question. Statement order: 'when it happened,' not 'when did it happen.'", drills: [
+            { prompt: "Ask if she was home when the call came.", options: [{ text: "Was she home when the call came?", correct: true }, { text: "Was she home when did the call come?", correct: false }], explanation: "'When' clause = statement order: 'when the call came.'" },
+            { prompt: "Ask if they were sleeping when the alarm went off.", options: [{ text: "Were they sleeping when the alarm went off?", correct: true }, { text: "Were they sleeping when did the alarm go off?", correct: false }], explanation: "'When' clause isn't a separate question: 'when the alarm went off.'" },
+          ]},
+          { text: "Were anyone else nearby when it happened?", correct: false, errorType: "agreement", explanation: "'Anyone' is singular — takes 'was,' not 'were.' Even though you're asking about multiple potential people, 'anyone' is grammatically singular.", drills: [
+            { prompt: "Ask if somebody was hurt.", options: [{ text: "Was somebody hurt?", correct: true }, { text: "Were somebody hurt?", correct: false }], explanation: "'Somebody' is singular → 'was,' not 'were.'" },
+            { prompt: "Ask if everyone was safe.", options: [{ text: "Was everyone safe?", correct: true }, { text: "Were everyone safe?", correct: false }], explanation: "'Everyone' is singular → 'was.' Even though it refers to many people." },
+          ]},
+        ],
+        correctResponse: "Oh yeah there was that security guy. Standing there on his phone the whole time. Watching TikTok or something. Real helpful, that guy.",
+        wrongResponse: "Other people? There's always people around? I wasn't looking. I was focused on my chips. Salt and vinegar.",
+        clue: "A security guard was present but was on his phone and didn't notice.",
+      },
+      {
+        context: "You need to know what happened to the victim after the suspect left.",
+        options: [
+          { text: "What happened to the woman after he drove away?", correct: true },
+          { text: "What did happen to the woman after he drove away?", correct: false, errorType: "subject_q", explanation: "Subject question — 'what' IS the subject. No 'did': 'What happened to the woman?'", drills: [
+            { prompt: "The woman fell. Ask what happened next.", options: [{ text: "What happened next?", correct: true }, { text: "What did happen next?", correct: false }], explanation: "'What' is the subject. No 'did': 'What happened next?'" },
+            { prompt: "Someone helped her. Ask who.", options: [{ text: "Who helped her?", correct: true }, { text: "Who did help her?", correct: false }], explanation: "'Who' is the subject. No 'did': 'Who helped her?'" },
+          ]},
+          { text: "What happened with the woman after he drove away?", correct: false, errorType: "preposition_choice", explanation: "'Happened TO someone' = something affected them. 'Happened WITH someone' = they participated. The woman didn't participate — something happened TO her.", drills: [
+            { prompt: "Ask what happened to the car after the crash.", options: [{ text: "What happened to the car?", correct: true }, { text: "What happened with the car?", correct: false }], explanation: "Something affected the car → 'happened TO.' 'With' = the car participated." },
+            { prompt: "Ask what happened to the evidence.", options: [{ text: "What happened to the evidence?", correct: true }, { text: "What happened with the evidence?", correct: false }], explanation: "'Happened TO' = affected. 'Happened WITH' = participated." },
+          ]},
+          { text: "What was happening to the woman after he was driving away?", correct: false, errorType: "aspect", explanation: "Past continuous describes ongoing actions in progress. But you're asking about completed events AFTER he left — a sequence. Past simple: 'What happened after he drove away?'", drills: [
+            { prompt: "Ask what the witness did after the police arrived. (completed)", options: [{ text: "What did the witness do after the police arrived?", correct: true }, { text: "What was the witness doing after the police were arriving?", correct: false }], explanation: "Completed sequential events → past simple for both." },
+            { prompt: "Ask what changed after the new manager started.", options: [{ text: "What changed after the new manager started?", correct: true }, { text: "What was changing after the new manager was starting?", correct: false }], explanation: "Completed events → past simple. Plus subject question: 'What changed?'" },
+          ]},
+        ],
+        correctResponse: "She was just lying there? Her head hit that concrete pillar when he pushed her. Someone called 911. Ambulance people are there now. Is she okay? I'm not worried or anything, just... wondering.",
+        wrongResponse: "The woman? She's over there? I wasn't paying attention after the car left. Checking if my chips were okay. They were.",
+        clue: "The woman hit her head on a concrete pillar. Paramedics have been called.",
+      },
+    ],
+  },
+  {
+    id: "boss", title: "THE LINKEDIN BOSS", subtitle: "Quarterly Performance Review", emoji: "💼",
+    setting: "You are an employee called into your boss's office for a 'strategic alignment conversation.' Your boss speaks entirely in corporate jargon. Something is clearly wrong but they won't say it plainly.",
+    npcName: "Patricia", npcDesc: "Senior VP, power suit, motivational quotes on every wall",
+    color: "#0077b5", bgGrad: "linear-gradient(180deg, #0a0a1a 0%, #0d1b2a 50%, #1b2838 100%)",
+    rounds: [
+      {
+        context: "Patricia said 'we're entering a period of organizational recalibration.' You want to know what triggered this.",
+        options: [
+          { text: "What caused this recalibration?", correct: true },
+          { text: "What did cause this recalibration?", correct: false, errorType: "subject_q", explanation: "'What' is the subject — the thing that caused it. No 'did': 'What caused this?'", drills: [
+            { prompt: "Something went wrong. Ask what.", options: [{ text: "What went wrong?", correct: true }, { text: "What did go wrong?", correct: false }], explanation: "'What' is the subject. No 'did.'" },
+            { prompt: "Someone approved this. Ask who.", options: [{ text: "Who approved this?", correct: true }, { text: "Who did approve this?", correct: false }], explanation: "'Who' is the subject. No 'did.'" },
+          ]},
+          { text: "What caused to this recalibration?", correct: false, errorType: "extra_preposition", explanation: "'Cause' takes a direct object — no preposition. 'What caused this recalibration?' not 'caused TO this.'", drills: [
+            { prompt: "Ask what created the problem.", options: [{ text: "What created the problem?", correct: true }, { text: "What created to the problem?", correct: false }], explanation: "'Created' + direct object. No 'to.'" },
+            { prompt: "Ask what started the argument.", options: [{ text: "What started the argument?", correct: true }, { text: "What started to the argument?", correct: false }], explanation: "'Started' + direct object. No 'to.'" },
+          ]},
+          { text: "What was caused this recalibration?", correct: false, errorType: "passive_confusion", explanation: "'Was caused' is passive voice — different structure. You want active: 'What caused this?' = what IS the cause.", drills: [
+            { prompt: "Ask what triggered the alarm. (active)", options: [{ text: "What triggered the alarm?", correct: true }, { text: "What was triggered the alarm?", correct: false }], explanation: "Active: 'What triggered it?' No 'was.'" },
+            { prompt: "Ask what broke the machine.", options: [{ text: "What broke the machine?", correct: true }, { text: "What was broke the machine?", correct: false }], explanation: "Active subject question. No 'was.'" },
+          ]},
+        ],
+        correctResponse: "Great question. From a 30,000-foot view, we experienced a strategic misalignment with a key revenue partner. Our deliverable cadence didn't match their expectations, and they chose to explore other synergistic opportunities.",
+        wrongResponse: "Recalibration is really about growth. As a mentor told me, 'the seed can't grow without the storm.' Let me circle back to specifics later.",
+        clue: "A key client left because the company missed their deadlines.",
+      },
+      {
+        context: "Patricia mentioned missed 'deliverable cadence.' You want to know what your team specifically got wrong.",
+        options: [
+          { text: "How many deadlines did the team miss?", correct: true },
+          { text: "How many deadlines the team missed?", correct: false, errorType: "missing_helper", explanation: "Statement order. Need 'did' before subject: 'How many deadlines DID the team miss?'", drills: [
+            { prompt: "Ask how many emails she sent.", options: [{ text: "How many emails did she send?", correct: true }, { text: "How many emails she sent?", correct: false }], explanation: "'She' is the subject. Need 'did': 'How many emails DID she send?'" },
+            { prompt: "Ask what the board recommended.", options: [{ text: "What did the board recommend?", correct: true }, { text: "What the board recommended?", correct: false }], explanation: "'Did' before subject: 'What DID the board recommend?'" },
+          ]},
+          { text: "How many of deadlines did the team miss?", correct: false, errorType: "transfer_of", explanation: "'How many deadlines' — no 'of.' In Russian сколько takes genitive, but English: 'how many' + noun directly.", drills: [
+            { prompt: "Ask how many people were in the room.", options: [{ text: "How many people were in the room?", correct: true }, { text: "How many of people were in the room?", correct: false }], explanation: "'How many people' — no 'of.'" },
+            { prompt: "Ask how many mistakes they found.", options: [{ text: "How many mistakes did they find?", correct: true }, { text: "How many of mistakes did they find?", correct: false }], explanation: "'How many mistakes' — no 'of' between." },
+          ]},
+          { text: "How many deadlines did the team missed?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'miss,' not 'missed.'", drills: [
+            { prompt: "Ask how many clients the company lost.", options: [{ text: "How many clients did the company lose?", correct: true }, { text: "How many clients did the company lost?", correct: false }], explanation: "'Did' + base form: 'lose,' not 'lost.'" },
+            { prompt: "Ask how many reports she finished.", options: [{ text: "How many reports did she finish?", correct: true }, { text: "How many reports did she finished?", correct: false }], explanation: "'Did' + base form: 'finish,' not 'finished.'" },
+          ]},
+        ],
+        correctResponse: "To be transparent — our team was accountable for three of the five critical-path misses. That's a number leadership noticed. But I want to frame this as a learning opportunity.",
+        wrongResponse: "The cadence wasn't optimized. There were friction points. As Brené Brown says, 'vulnerability is the birthplace of innovation.'",
+        clue: "The team was responsible for 3 out of 5 missed deadlines.",
+      },
+      {
+        context: "Upper leadership noticed. You want to know the consequences for the team.",
+        options: [
+          { text: "What did upper management decide to do about it?", correct: true },
+          { text: "What upper management decided to do about it?", correct: false, errorType: "missing_helper", explanation: "Statement order. Needs 'did': 'What DID upper management decide?'", drills: [
+            { prompt: "Ask what HR said about the situation.", options: [{ text: "What did HR say about it?", correct: true }, { text: "What HR said about it?", correct: false }], explanation: "'Did' before subject: 'What DID HR say?'" },
+            { prompt: "Ask what the manager wrote in the report.", options: [{ text: "What did the manager write?", correct: true }, { text: "What the manager wrote?", correct: false }], explanation: "Need 'did': 'What DID the manager write?'" },
+          ]},
+          { text: "What did upper management decided to do about it?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'decide,' not 'decided.'", drills: [
+            { prompt: "Ask what the CEO told the investors.", options: [{ text: "What did the CEO tell the investors?", correct: true }, { text: "What did the CEO told the investors?", correct: false }], explanation: "'Did' + base form: 'tell,' not 'told.'" },
+            { prompt: "Ask what the lawyer suggested.", options: [{ text: "What did the lawyer suggest?", correct: true }, { text: "What did the lawyer suggested?", correct: false }], explanation: "'Did' + base form: 'suggest,' not 'suggested.'" },
+          ]},
+          { text: "What was upper management decide to do about it?", correct: false, errorType: "mix_helper", explanation: "'Was' + base form 'decide' doesn't work. 'Was' needs -ing or past participle. For completed action: 'What did they decide?'", drills: [
+            { prompt: "Ask what the committee chose.", options: [{ text: "What did the committee choose?", correct: true }, { text: "What was the committee choose?", correct: false }], explanation: "Base form 'choose' → 'did,' not 'was.'" },
+            { prompt: "Ask what happened at the board meeting.", options: [{ text: "What happened at the board meeting?", correct: true }, { text: "What was happen at the board meeting?", correct: false }], explanation: "Subject question: 'What happened?' No 'was' with base form." },
+          ]},
+        ],
+        correctResponse: "Leadership initiated a team-size optimization. We're going from eight to five. Three team members will be transitioning into new career opportunities. This isn't failure — it's strategic focus.",
+        wrongResponse: "Management is exploring options. I don't want to get ahead of the narrative. Changes are coming.",
+        clue: "Team is being cut from 8 to 5. Three people are being laid off.",
+      },
+      {
+        context: "Team is being cut. You need to know what this means for YOU.",
+        options: [
+          { text: "Where did I end up in all of this — am I being let go?", correct: true },
+          { text: "Where I did end up in all of this?", correct: false, errorType: "word_order", explanation: "'Did' goes AFTER question word, BEFORE subject: 'Where DID I end up?' Order: question word → helper → subject → verb.", drills: [
+            { prompt: "Ask when he found out about the layoffs.", options: [{ text: "When did he find out?", correct: true }, { text: "When he did find out?", correct: false }], explanation: "Question word → 'did' → subject: 'When DID he find out?'" },
+            { prompt: "Ask why she left the meeting early.", options: [{ text: "Why did she leave early?", correct: true }, { text: "Why she did leave early?", correct: false }], explanation: "Why → did → she → leave." },
+          ]},
+          { text: "Where did I ended up in all of this?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'end,' not 'ended.'", drills: [
+            { prompt: "Ask how you performed in the review.", options: [{ text: "How did I perform?", correct: true }, { text: "How did I performed?", correct: false }], explanation: "'Did' + base form: 'perform,' not 'performed.'" },
+            { prompt: "Ask where the missing files went.", options: [{ text: "Where did the files go?", correct: true }, { text: "Where did the files went?", correct: false }], explanation: "'Did' + base form: 'go,' not 'went.'" },
+          ]},
+          { text: "Where was I ending up in all of this?", correct: false, errorType: "aspect", explanation: "'Was ending up' = in progress. But you're asking about a completed decision. Past simple: 'Where did I end up?'", drills: [
+            { prompt: "Ask what position they gave you. (decided already)", options: [{ text: "What position did they give me?", correct: true }, { text: "What position were they giving me?", correct: false }], explanation: "Completed decision → past simple: 'did they give.'" },
+            { prompt: "Ask what they decided about your role.", options: [{ text: "What did they decide about my role?", correct: true }, { text: "What were they deciding about my role?", correct: false }], explanation: "Decision is done → 'did they decide.'" },
+          ]},
+        ],
+        correctResponse: "You are valued. You are staying. But leadership has asked me to implement a Performance Improvement Plan — a PIP. 60-day intensive growth sprint. I believe in your potential.",
+        wrongResponse: "Your position is part of the evolving conversation. 'The only constant is change.' Let's schedule a follow-up.",
+        clue: "You're NOT being fired — but you're on a 60-day PIP.",
+      },
+      {
+        context: "Patricia said '60-day growth sprint.' What happens if you don't improve?",
+        options: [
+          { text: "What happens if I don't meet the targets after 60 days?", correct: true },
+          { text: "What does happen if I don't meet the targets?", correct: false, errorType: "subject_q_present", explanation: "'What' IS the subject (what = the thing that happens). Subject questions don't add 'does': 'What happens?'", drills: [
+            { prompt: "Ask what changes if the budget gets cut.", options: [{ text: "What changes if the budget gets cut?", correct: true }, { text: "What does change if the budget gets cut?", correct: false }], explanation: "'What' is subject. No 'does': 'What changes?'" },
+            { prompt: "Ask who decides if the plan fails.", options: [{ text: "Who decides if the plan fails?", correct: true }, { text: "Who does decide if the plan fails?", correct: false }], explanation: "'Who' is subject. No 'does.'" },
+          ]},
+          { text: "What happen if I don't meet the targets?", correct: false, errorType: "missing_s", explanation: "'What' is third-person singular → verb needs -s: 'What happens?' not 'What happen?'", drills: [
+            { prompt: "Ask what comes next in the process.", options: [{ text: "What comes next?", correct: true }, { text: "What come next?", correct: false }], explanation: "'What' = singular → 'comes' with -s." },
+            { prompt: "Ask who runs the department.", options: [{ text: "Who runs the department?", correct: true }, { text: "Who run the department?", correct: false }], explanation: "'Who' = singular → 'runs' with -s." },
+          ]},
+          { text: "What is happening if I won't meet the targets?", correct: false, errorType: "tense_mix", explanation: "'Is happening' = right now. You're asking about a future hypothetical. And after 'if,' present simple ('don't'), not 'won't.' Correct: 'What happens if I don't meet...?'", drills: [
+            { prompt: "Ask what happens if the client says no.", options: [{ text: "What happens if the client says no?", correct: true }, { text: "What is happening if the client will say no?", correct: false }], explanation: "Hypothetical → present simple: 'happens' and 'says.' No 'is happening' or 'will.'" },
+            { prompt: "Ask what they do if the project fails.", options: [{ text: "What do they do if the project fails?", correct: true }, { text: "What are they doing if the project will fail?", correct: false }], explanation: "After 'if' → present simple: 'fails,' not 'will fail.'" },
+          ]},
+        ],
+        correctResponse: "*long pause* If the metrics don't improve in 60 days, we'd have to transition you out as well. I don't want that. My hands are tied. Please take this seriously.",
+        wrongResponse: "Let's focus on the 'what if I succeed' narrative. Shall we schedule weekly check-ins?",
+        clue: "If you don't improve in 60 days, you'll also be let go.",
+      },
+      {
+        context: "Does Patricia personally support you, or is she just delivering orders?",
+        options: [
+          { text: "Did you push back on this at all, or was this entirely their decision?", correct: true },
+          { text: "Did you pushed back on this, or was this their decision?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'push,' not 'pushed.'", drills: [
+            { prompt: "Ask if she fought for the team.", options: [{ text: "Did she fight for the team?", correct: true }, { text: "Did she fought for the team?", correct: false }], explanation: "'Did' + base form: 'fight,' not 'fought.'" },
+            { prompt: "Ask if they tried to negotiate.", options: [{ text: "Did they try to negotiate?", correct: true }, { text: "Did they tried to negotiate?", correct: false }], explanation: "'Did' + base form: 'try,' not 'tried.'" },
+          ]},
+          { text: "Were you pushing back on this or did it was their decision?", correct: false, errorType: "mix_helper", explanation: "'Did it was' mixes two helpers. Should be: 'was this their decision?' 'Was' alone is the helper.", drills: [
+            { prompt: "Ask if the deadline was realistic.", options: [{ text: "Was the deadline realistic?", correct: true }, { text: "Did the deadline was realistic?", correct: false }], explanation: "'Was' is the helper. No 'did' before it." },
+            { prompt: "Ask if the meeting was productive.", options: [{ text: "Was the meeting productive?", correct: true }, { text: "Did the meeting was productive?", correct: false }], explanation: "'Was' handles it alone." },
+          ]},
+          { text: "You pushed back on this, or it was their decision?", correct: false, errorType: "missing_helper_both", explanation: "Two statements, not questions. Both halves need question structure: 'DID you push back?' and 'WAS this their decision?'", drills: [
+            { prompt: "Turn into a question: 'She agreed with the plan.'", options: [{ text: "Did she agree with the plan?", correct: true }, { text: "She agreed with the plan?", correct: false }], explanation: "Add 'did' + base form: 'Did she agree?'" },
+            { prompt: "Turn into a question: 'It was your idea.'", options: [{ text: "Was it your idea?", correct: true }, { text: "It was your idea?", correct: false }], explanation: "Move 'was' before subject: 'Was it your idea?'" },
+          ]},
+        ],
+        correctResponse: "*drops mask* Honestly? I fought for you. But when your biggest client walks... I got them to agree to the PIP instead of a straight cut. That's the best I could do.",
+        wrongResponse: "We're all rowing in the same direction. Let's focus on actionable takeaways.",
+        clue: "Patricia fought to keep you. The PIP was her compromise.",
+      },
+    ],
+  },
+  {
+    id: "engineer", title: "THE CHILL ENGINEER", subtitle: "Bridge of the ISS Artemis VII", emoji: "🚀",
+    setting: "You are the commander of the spaceship Artemis VII, 3 days from Mars. Your chief engineer radioed: 'there's kind of a thing happening down here lol.' Alarms are blaring.",
+    npcName: "Dex", npcDesc: "Chief engineer, flip flops, energy drink, alarms blaring",
+    color: "#00ff88", bgGrad: "linear-gradient(180deg, #0a0a0a 0%, #0d1117 50%, #161b22 100%)",
+    rounds: [
+      {
+        context: "Dex said 'a thing is happening.' Alarms blaring. What system is affected?",
+        options: [
+          { text: "Which system broke down?", correct: true },
+          { text: "Which system did break down?", correct: false, errorType: "subject_q", explanation: "'Which system' is the subject. Subject questions don't need 'did': 'Which system broke down?'", drills: [
+            { prompt: "An alarm went off. Ask which one.", options: [{ text: "Which alarm went off?", correct: true }, { text: "Which alarm did go off?", correct: false }], explanation: "'Which alarm' is subject. No 'did.'" },
+            { prompt: "A pipe burst. Ask which pipe.", options: [{ text: "Which pipe burst?", correct: true }, { text: "Which pipe did burst?", correct: false }], explanation: "'Which pipe' is subject. No 'did.'" },
+          ]},
+          { text: "Which system did broke down?", correct: false, errorType: "double_past_subject", explanation: "Two problems: 'did' + 'broke' = double past. And 'which system' is the subject, so no 'did' at all.", drills: [
+            { prompt: "A light went out. Ask which.", options: [{ text: "Which light went out?", correct: true }, { text: "Which light did went out?", correct: false }], explanation: "Subject question + no double past. 'Which light went out?'" },
+            { prompt: "Something fell. Ask what.", options: [{ text: "What fell off the wall?", correct: true }, { text: "What did fell off the wall?", correct: false }], explanation: "'What' = subject. No 'did.' And 'did fell' = double past." },
+          ]},
+          { text: "Which system was broke down?", correct: false, errorType: "passive_phrasal", explanation: "'Was broke down' mixes passive with a phrasal verb. 'Broke down' = stopped working (active). Just: 'Which system broke down?'", drills: [
+            { prompt: "The engine shut off. Ask which.", options: [{ text: "Which engine shut off?", correct: true }, { text: "Which engine was shut off?", correct: false }], explanation: "'Shut off' on its own = active. 'Was shut off' = someone did it (passive, different meaning)." },
+            { prompt: "The computer crashed. Ask when.", options: [{ text: "When did the computer crash?", correct: true }, { text: "When was the computer crashed?", correct: false }], explanation: "'Crashed' = active. 'Was crashed' isn't standard English." },
+          ]},
+        ],
+        correctResponse: "Oh it's the oxygen recycler. The main one. Cracked filtration membrane thingy? Still running, just at like 40%. It's fine though. *sips drink*",
+        wrongResponse: "A system? Several things are beeping? It's a whole vibe down here.",
+        clue: "Main oxygen recycler — cracked filtration membrane, 40% capacity.",
+      },
+      {
+        context: "Oxygen at 40%. How long until this is dangerous?",
+        options: [
+          { text: "How long do we have before the air runs out?", correct: true },
+          { text: "How long time do we have before the air runs out?", correct: false, errorType: "transfer_time", explanation: "'How long' already means 'how much time.' Adding 'time' = Russian transfer (сколько времени). English: just 'how long.'", drills: [
+            { prompt: "Ask how long the repair will take.", options: [{ text: "How long will the repair take?", correct: true }, { text: "How long time will the repair take?", correct: false }], explanation: "'How long' — no 'time.'" },
+            { prompt: "Ask how long she waited.", options: [{ text: "How long did she wait?", correct: true }, { text: "How long time did she wait?", correct: false }], explanation: "'How long' = 'how much time' already." },
+          ]},
+          { text: "How long we have before the air runs out?", correct: false, errorType: "missing_helper", explanation: "Missing helper. 'How long DO we have?' — 'do' before 'we.'", drills: [
+            { prompt: "Ask how much fuel is left.", options: [{ text: "How much fuel do we have?", correct: true }, { text: "How much fuel we have?", correct: false }], explanation: "Need 'do' before subject: 'How much fuel DO we have?'" },
+            { prompt: "Ask how many options there are.", options: [{ text: "How many options do we have?", correct: true }, { text: "How many options we have?", correct: false }], explanation: "'Do' before subject: 'How many options DO we have?'" },
+          ]},
+          { text: "How long did we have before the air runs out?", correct: false, errorType: "tense_mismatch", explanation: "'Did we have' = past. You're asking about NOW. Present: 'How long DO we have?' Air hasn't run out yet.", drills: [
+            { prompt: "Ask how many options are available now.", options: [{ text: "How many options do we have?", correct: true }, { text: "How many options did we have?", correct: false }], explanation: "Current situation → present: 'do we have,' not 'did.'" },
+            { prompt: "Ask how much power remains.", options: [{ text: "How much power do we have remaining?", correct: true }, { text: "How much power did we have remaining?", correct: false }], explanation: "Happening now → present: 'do,' not 'did.'" },
+          ]},
+        ],
+        correctResponse: "Math-wise... 18 hours of breathable air. Give or take. That's like three quarters of a day. Tons of time. Probably. *alarm intensifies*",
+        wrongResponse: "Before it runs out? Eventually? Everything runs out. That's entropy or whatever.",
+        clue: "18 hours of breathable air remaining.",
+      },
+      {
+        context: "18 hours. When do crew start feeling effects?",
+        options: [
+          { text: "When do the crew start feeling the effects?", correct: true },
+          { text: "When did the crew start feeling the effects?", correct: false, errorType: "tense_wrong", explanation: "'Did' = past. Symptoms haven't happened yet. Present: 'When do the crew start?'", drills: [
+            { prompt: "Ask when the warnings begin. (future)", options: [{ text: "When do the warnings begin?", correct: true }, { text: "When did the warnings begin?", correct: false }], explanation: "Hasn't happened → present: 'When do they begin?'" },
+            { prompt: "Ask what symptoms appear first. (future)", options: [{ text: "What symptoms appear first?", correct: true }, { text: "What symptoms appeared first?", correct: false }], explanation: "Future + subject question: 'What symptoms appear?'" },
+          ]},
+          { text: "When does the crew start feeling the effects?", correct: false, errorType: "collective_agreement", explanation: "'Crew' here = individual members feeling symptoms → plural 'do' is more natural. Both arguable, but plural fits better for individual physical experiences.", drills: [
+            { prompt: "Ask when the team arrive. (individuals arriving)", options: [{ text: "When do the team arrive?", correct: true }, { text: "When does the team arrive?", correct: false }], explanation: "Team as individuals → plural: 'do the team arrive.'" },
+            { prompt: "Ask if the staff know about the changes.", options: [{ text: "Do the staff know?", correct: true }, { text: "Does the staff know?", correct: false }], explanation: "Staff as individual people → plural: 'Do the staff know?'" },
+          ]},
+          { text: "When the crew starts feeling the effects?", correct: false, errorType: "missing_helper", explanation: "Statement order. Need helper before subject: 'When DO the crew start?'", drills: [
+            { prompt: "Ask when the oxygen drops below safe.", options: [{ text: "When does the oxygen drop below safe levels?", correct: true }, { text: "When the oxygen drops below safe levels?", correct: false }], explanation: "Need 'does' before subject." },
+            { prompt: "Ask where the backup system is.", options: [{ text: "Where is the backup system?", correct: true }, { text: "Where the backup system is?", correct: false }], explanation: "Helper before subject: 'Where IS it?'" },
+          ]},
+        ],
+        correctResponse: "Headaches around 12 hours? Then dizziness, fatigue, confusion. But 12 hours is ages. I'll probably fix it by then. Probably. Lol.",
+        wrongResponse: "Effects? We'll be fine. People breathe slower asleep right? Everyone should nap. Kidding. Mostly.",
+        clue: "Headaches at 12 hours, then dizziness and confusion.",
+      },
+      {
+        context: "Is there a backup system or way to fix the main one?",
+        options: [
+          { text: "Is there a backup recycler, and did anything happen to it?", correct: true },
+          { text: "Is there a backup recycler, and did anything happened to it?", correct: false, errorType: "double_past", explanation: "'Did' + base form: 'happen,' not 'happened.'", drills: [
+            { prompt: "Ask if anyone noticed the problem.", options: [{ text: "Did anyone notice?", correct: true }, { text: "Did anyone noticed?", correct: false }], explanation: "'Did' + base form: 'notice,' not 'noticed.'" },
+            { prompt: "Ask if something changed.", options: [{ text: "Did something change?", correct: true }, { text: "Did something changed?", correct: false }], explanation: "'Did' + base form: 'change,' not 'changed.'" },
+          ]},
+          { text: "Was there a backup recycler, and what did happen to it?", correct: false, errorType: "tense_and_subject", explanation: "Two issues: 'Was there' = no longer exists. Use 'Is there.' And 'what did happen' — 'what' is subject, no 'did': 'what happened.'", drills: [
+            { prompt: "Ask if there IS a spare part now.", options: [{ text: "Is there a spare part?", correct: true }, { text: "Was there a spare part?", correct: false }], explanation: "Current availability → 'Is there,' not 'Was.'" },
+            { prompt: "Something damaged the valve. Ask what.", options: [{ text: "What damaged the valve?", correct: true }, { text: "What did damage the valve?", correct: false }], explanation: "'What' = subject. No 'did.'" },
+          ]},
+          { text: "Is there a backup recycler, and what was happened to it?", correct: false, errorType: "passive_mix", explanation: "'Was happened' isn't valid. 'Happened' is always active. Subject question: 'What happened to it?'", drills: [
+            { prompt: "Ask what went wrong with the backup.", options: [{ text: "What went wrong?", correct: true }, { text: "What was went wrong?", correct: false }], explanation: "'Went wrong' is active. No 'was.'" },
+            { prompt: "Ask what occurred during maintenance.", options: [{ text: "What occurred?", correct: true }, { text: "What was occurred?", correct: false }], explanation: "Things occur (active). No 'was.'" },
+          ]},
+        ],
+        correctResponse: "Oh yeah there's a backup! Just needs a valve connector, number 7. Broke 2 weeks ago. I was gonna replace it but the water heater needed fixing and... yeah. My bad lol.",
+        wrongResponse: "There's like... stuff down here? Let me check. *rummaging*",
+        clue: "Backup recycler exists but needs valve connector #7, broken 2 weeks ago.",
+      },
+      {
+        context: "Backup needs a part. Can Dex get or make it?",
+        options: [
+          { text: "Were you able to find a replacement, or can you make one?", correct: true },
+          { text: "Did you were able to find a replacement?", correct: false, errorType: "mix_helper", explanation: "'Did' and 'were' — pick one. 'Able' goes with 'were': 'Were you able to find?'", drills: [
+            { prompt: "Ask if he was working on a solution.", options: [{ text: "Were you working on it?", correct: true }, { text: "Did you were working on it?", correct: false }], explanation: "'Were' is the helper. No 'did' before it." },
+            { prompt: "Ask if the system was functioning.", options: [{ text: "Was the system functioning?", correct: true }, { text: "Did the system was functioning?", correct: false }], explanation: "'Was' is the helper alone." },
+          ]},
+          { text: "Were you able to find a replacement, or you can make one?", correct: false, errorType: "missing_inversion_or", explanation: "Both halves of 'or' questions need question structure: 'CAN you make one?' not 'you can.'", drills: [
+            { prompt: "Ask: did she leave, or is she still here?", options: [{ text: "Did she leave, or is she still here?", correct: true }, { text: "Did she leave, or she is still here?", correct: false }], explanation: "Both halves need helper before subject." },
+            { prompt: "Ask: was it broken, or did it just break?", options: [{ text: "Was it broken, or did it just break?", correct: true }, { text: "Was it broken, or it just broke?", correct: false }], explanation: "Both halves: proper question order." },
+          ]},
+          { text: "Was you able to find a replacement?", correct: false, errorType: "agreement_you", explanation: "'You' always takes 'were,' never 'was.' No exceptions.", drills: [
+            { prompt: "Ask if 'you' were aware of the problem.", options: [{ text: "Were you aware?", correct: true }, { text: "Was you aware?", correct: false }], explanation: "'You' = always 'were.' Fixed rule." },
+            { prompt: "Ask if 'you' were working late.", options: [{ text: "Were you working late?", correct: true }, { text: "Was you working late?", correct: false }], explanation: "'You' + 'were' — always." },
+          ]},
+        ],
+        correctResponse: "Oh YEAH! I can 3D print a new valve! 6 hours to print, 2 to install. Easy peasy. Want me to start? *puts down drink*",
+        wrongResponse: "A replacement? I could look around? Lots of drawers. I'll figure something out. No rush right?",
+        clue: "Can 3D-print replacement — 6 hours print, 2 hours install. Start NOW.",
+      },
+      {
+        context: "8 hours repair, 18 hours of air. Confirm the math.",
+        options: [
+          { text: "So if you start right now, does that give us enough time?", correct: true },
+          { text: "So if you start right now, that gives us enough time?", correct: false, errorType: "missing_helper_main", explanation: "Main clause needs question structure: 'DOES that give us enough time?'", drills: [
+            { prompt: "Ask if 10 hours is enough buffer.", options: [{ text: "Is 10 hours enough?", correct: true }, { text: "10 hours is enough?", correct: false }], explanation: "Need inversion: 'IS 10 hours enough?'" },
+            { prompt: "Ask if that leaves enough margin.", options: [{ text: "Does that leave enough margin?", correct: true }, { text: "That leaves enough margin?", correct: false }], explanation: "Need 'does': 'DOES that leave?'" },
+          ]},
+          { text: "So if you will start right now, does that give us enough time?", correct: false, errorType: "will_in_if", explanation: "After 'if,' present simple, not 'will.' 'If you start,' not 'if you will start.'", drills: [
+            { prompt: "Ask what happens if the printer breaks.", options: [{ text: "What happens if the printer breaks?", correct: true }, { text: "What happens if the printer will break?", correct: false }], explanation: "After 'if' → present: 'breaks,' not 'will break.'" },
+            { prompt: "Ask if we're safe if the repair finishes on time.", options: [{ text: "Are we safe if the repair finishes?", correct: true }, { text: "Are we safe if the repair will finish?", correct: false }], explanation: "'If' clause → present: 'finishes.'" },
+          ]},
+          { text: "So if you start right now, does that gives us enough time?", correct: false, errorType: "double_s", explanation: "'Does' carries the -s. Verb goes to base form: 'give,' not 'gives.' Same as 'did' + base form.", drills: [
+            { prompt: "Ask if the system works properly.", options: [{ text: "Does the system work?", correct: true }, { text: "Does the system works?", correct: false }], explanation: "'Does' + base form: 'work,' not 'works.'" },
+            { prompt: "Ask if the backup runs automatically.", options: [{ text: "Does the backup run automatically?", correct: true }, { text: "Does the backup runs automatically?", correct: false }], explanation: "'Does' + base form: 'run,' not 'runs.'" },
+          ]},
+        ],
+        correctResponse: "18 minus 8 is 10. Ten hours buffer. Crew feels rough at 12 but we'd be done at 8. We're good. I should start now though. *starts printer*",
+        wrongResponse: "Math? I'm vibes-based. It'll work out. Numbers are suggestions.",
+        clue: "8 hours repair, 10 hours buffer. Crew safe with hours to spare.",
+      },
+      {
+        context: "Why did Dex wait so long to report this?",
+        options: [
+          { text: "How long were you sitting on this before you told me?", correct: true },
+          { text: "How long time were you sitting on this before you told me?", correct: false, errorType: "transfer_time", explanation: "'How long' = 'how much time' already. No 'time' — Russian transfer.", drills: [
+            { prompt: "Ask how long the alarm was going off.", options: [{ text: "How long was the alarm going off?", correct: true }, { text: "How long time was the alarm going off?", correct: false }], explanation: "'How long' — no 'time.'" },
+            { prompt: "Ask how long he knew about the crack.", options: [{ text: "How long did you know about it?", correct: true }, { text: "How long time did you know about it?", correct: false }], explanation: "'How long' — never add 'time' after it." },
+          ]},
+          { text: "How long did you sitting on this before you told me?", correct: false, errorType: "mix_helper_ing", explanation: "'Sitting' = -ing → needs 'were,' not 'did.' 'Did' takes base forms, 'were' takes -ing.", drills: [
+            { prompt: "Ask what Dex was doing instead of reporting.", options: [{ text: "What were you doing?", correct: true }, { text: "What did you doing?", correct: false }], explanation: "'Doing' = -ing → 'were,' not 'did.'" },
+            { prompt: "He was waiting to tell you. Ask why.", options: [{ text: "Why were you waiting?", correct: true }, { text: "Why did you waiting?", correct: false }], explanation: "'Waiting' = -ing → 'were.'" },
+          ]},
+          { text: "How long you were sitting on this before you told me?", correct: false, errorType: "no_inversion", explanation: "Statement order. Flip helper and subject: 'How long WERE YOU sitting?'", drills: [
+            { prompt: "Ask what he was thinking.", options: [{ text: "What were you thinking?", correct: true }, { text: "What you were thinking?", correct: false }], explanation: "Helper before subject: 'WERE you.'" },
+            { prompt: "Ask where she was going.", options: [{ text: "Where was she going?", correct: true }, { text: "Where she was going?", correct: false }], explanation: "Flip: 'WAS she,' not 'she was.'" },
+          ]},
+        ],
+        correctResponse: "...like two hours? The coffee machine was ALSO broken and morale is important, Commander. But yeah should have led with the oxygen thing. My bad. *starts printer*",
+        wrongResponse: "Sitting on it? I was standing. Doing engineering stuff. Very important.",
+        clue: "Dex waited ~2 hours because he was fixing the coffee machine.",
+      },
+    ],
+  },
+];
+const LESSON_INTRO = { title: "QUESTION CONSTRUCTION", subtitle: "Past Simple & Past Continuous", sections: [
+  { heading: "How English Questions Work", body: `English questions flip the word order — a verb (or part of the verb) moves BEFORE the subject.
+
+"She was angry." → "Was she angry?" (was moves before she)
+"They are coming." → "Are they coming?" (are moves before they)
+"He can swim." → "Can he swim?" (can moves before he)
+
+Notice the words that moved: was, are, can. These are HELPER VERBS (also called "auxiliary verbs"). They're small grammar words that don't carry the main meaning — they help build the tense or add meaning like ability (can) or obligation (must). Other common ones: is, am, were, have, has, will, would, should.
+
+Compare with MAIN VERBS — the words that carry the actual meaning: drive, eat, see, argue, swim.
+
+⚠️ Watch out: some words can be EITHER a helper or main verb.
+"She has finished the report." — "has" is a HELPER (building present perfect). → "Has she finished?" ✓
+"She has a dog." — "has" is the MAIN VERB (meaning "possess"). → "Has she a dog?" ✗ → "Does she have a dog?" ✓
+
+How to tell: if the word is paired with ANOTHER verb (has finished, is running), it's a helper. If it's the only verb carrying meaning (has a dog, is tall), it's the main verb.
+
+In those examples above, there was already a helper to move. But what about "He drove away" or "She likes coffee"? No helper verb. Just a main verb. So what does English do?` },
+  { heading: "Why \"did\" and \"does\" exist", body: `Past simple and present simple DON'T have a helper verb. Nothing to move. So English CREATES one.
+
+But wait — why not just move the main verb? "He drove away" → "Drove he away?"
+
+Because English has a rule: only lightweight grammar words (helpers) can jump to the front. Main verbs — heavy content words like drive, eat, see — are stuck in place.
+
+So English is stuck: no helper to move, main verb can't move. Solution? Manufacture a helper. Create "did," hand it the past tense, let IT jump to the front.
+
+"He drove away." → adds "did": "Did he drive away?"
+"She likes coffee." → adds "does": "Does she like coffee?"
+
+The key: "did" now carries the past tense. So "drove" doesn't need to be past anymore — it relaxes to base form "drive."
+
+✓ did + drive (did carries past)
+✗ did + drove (double past — both carrying past tense)` },
+  { heading: "Past Simple Questions — did + base form", body: `Since "did" carries the past tense, the main verb ALWAYS goes to base form:
+
+✓ "When did she leave?" — did + leave
+✗ "When did she left?" — did + left = double past
+
+✓ "What did he see?" — did + see
+✗ "What did he seen?" — did + seen = double past
+
+It feels weird because "see" looks present. But "did" is doing the past tense job. "See" is just base form.` },
+  { heading: "Past Continuous — was/were already exist", body: `Past continuous ALREADY has a helper: was/were. Just move it to the front. No "did" needed.
+
+"She was wearing a red jacket."
+→ "What was she wearing?" — move "was" before "she"
+
+Main verb stays -ing. Was/were take -ing forms.
+
+✓ "Where were they standing?" — were + standing
+✗ "Where did they standing?" — wrong helper for -ing
+✗ "Where were they stand?" — were needs -ing
+
+CRITICAL: Don't mix. "Did" takes base forms. "Was/were" takes -ing. Pick one.
+✗ "What did she was doing?" — two helpers
+✗ "What did they wearing?" — did + -ing doesn't work` },
+  { heading: "Subject Questions — no helper needed", body: `When the question word IS the subject, don't add "did" or "does."
+
+"What happened?" — "what" is the subject
+NOT "What did happen?"
+
+"Who called the police?" — "who" is the subject
+NOT "Who did call the police?"
+
+Why? Nothing to rearrange. Question word is already at the front AND is the subject.
+
+Test: replace the question word with a name. If it makes a sentence ("John called the police"), the question word is the subject. No "did."` },
+  { heading: "The Big Mistakes", body: `1. DOUBLE PAST: "What did he drove?"
+→ "did" carries past. Verb = base form: "drive"
+
+2. MIXING HELPERS: "What did she was doing?"
+→ Pick did OR was. -ing? Use was/were. Base form? Use did.
+
+3. WRONG VERB FORM: "What was she wear?"
+→ After was/were, verb needs -ing: "wearing"
+
+4. MISSING HELPER: "Where he went?"
+→ Need "did" before subject: "Where did he go?"
+
+5. UNNECESSARY "did": "Who did call?"
+→ "Who" IS the subject. No "did": "Who called?"` },
+]};
+function QuestionDetective() {
+  const [screen, setScreen] = useState("title");
+  const [introPage, setIntroPage] = useState(0);
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const [roundIdx, setRoundIdx] = useState(0);
+    const [phase, setPhase] = useState("question");
+  const [selected, setSelected] = useState(null);
+  const [drillSelected, setDrillSelected] = useState(null);
+  const [drillIdx, setDrillIdx] = useState(0);
+  const [showDrillResult, setShowDrillResult] = useState(false);
+    const [scenarioStats, setScenarioStats] = useState([]);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [totalAttempts, setTotalAttempts] = useState(0);
+  const [shuffledOptions, setShuffledOptions] = useState([]);
+  const [expression, setExpression] = useState("neutral"); // neutral, happy, sad
+  const [points, setPoints] = useState(0);
+  const [pointPopup, setPointPopup] = useState(null); // {amount, positive}
+  const [lastResponse, setLastResponse] = useState(null); // NPC's last spoken line
+  const [errorLog, setErrorLog] = useState([]);
+  const [allErrors, setAllErrors] = useState([]);
+  const ERROR_LABELS = { subject_q: "Unnecessary 'did' in subject questions", subject_q_present: "Unnecessary 'does' in subject questions", double_past: "Double past (did + past form)", double_past_subject: "Double past + subject question", mix_helper: "Mixing helper verbs (did + was)", wrong_form: "Wrong verb form after helper", no_inversion: "Missing inversion (statement order)", missing_helper: "Missing helper verb entirely", missing_helper_main: "Missing helper in main clause", missing_helper_both: "Missing helper in both clauses", embedded_inversion: "Wrong word order in embedded question", embedded_extra_did: "Extra 'did' in when/where clause", double_helper: "Double helper verb", preposition: "Unnatural preposition placement", preposition_drop: "Missing preposition", preposition_choice: "Wrong preposition (to vs with)", extra_preposition: "Unnecessary preposition added", transfer: "Russian transfer error (missing 'of')", transfer_of: "Russian transfer (how many of)", transfer_time: "Russian transfer (how long time)", passive_confusion: "Active/passive confusion", passive_phrasal: "Passive + phrasal verb confusion", passive_mix: "Invalid passive construction", agreement: "Subject-verb agreement (anyone/everyone = singular)", agreement_you: "You + were (never 'was you')", collective_agreement: "Collective noun agreement", word_order: "Helper verb in wrong position", aspect: "Wrong aspect (continuous vs simple)", tense: "Wrong tense for the situation", tense_mismatch: "Past tense for current situation", tense_wrong: "Past tense for future event", tense_mix: "Multiple tense errors", tense_and_subject: "Tense error + subject question", missing_s: "Missing third-person -s", double_s: "Double -s (does + verb-s)", will_in_if: "'Will' in if-clause", conditional: "Conditional structure error", missing_inversion_or: "Missing inversion in 'or' clause" };
+  const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Hotline Miami style pixel portraits - 16x16 grid rendered as SVG
+  const Portrait = ({ id, size = 64, expr = "neutral" }) => {
+    const G = 24; // grid size
+    const px = size / G;
+    const draw = (pixels, colors) => (
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ imageRendering: "pixelated", display: "block" }}>
+        {pixels.map(([x, y, c], i) => (
+          <rect key={i} x={x * px} y={y * px} width={px + 0.5} height={px + 0.5} fill={colors[c]} />
+        ))}
+      </svg>
+    );
+    // Helper to generate filled rectangles
+    const rect = (x1,y1,x2,y2,c) => { const r=[]; for(let y=y1;y<=y2;y++) for(let x=x1;x<=x2;x++) r.push([x,y,c]); return r; };
+
+    if (id === "witness") {
+      // Jordan: bored teen, hoodie, messy brown hair, half-lidded eyes, holding chip bag
+      const c = { 0:"#0a0a0a", 1:"#1c1c1c", 2:"#d4a574", 3:"#c49464", 4:"#3d2200", 5:"#2a1500", 6:"#555555", 7:"#444444", 8:"#e8b888", 9:"#b8845c", 10:"#ff6b35", 11:"#ffcc00", 12:"#333333", 13:"#ffffff", 14:"#222222", 15:"#6a6a6a", 16:"#888888", 17:"#3a2a1a", 18:"#c43030", 19:"#1a1a1a", 20:"#2c2c2c" };
+      return draw([
+        // Hair - messy, brown, hanging over forehead
+        ...rect(7,0,16,0,4), ...rect(6,1,17,1,4), ...rect(5,2,18,2,4),
+        ...rect(5,3,18,3,4),
+        // hair hanging lower on sides
+        ...rect(4,4,5,6,5), ...rect(18,4,19,6,5),
+        // Forehead + hair fringe hanging down
+        ...rect(6,4,17,4,4),
+        [8,5,4],[9,5,4],[13,5,4],[14,5,4], // fringe bits
+        // Face - skin
+        ...rect(6,5,17,5,2), ...rect(6,6,17,6,2), ...rect(6,7,17,7,2),
+        ...rect(6,8,17,8,2), ...rect(6,9,17,9,2), ...rect(6,10,17,10,2),
+        ...rect(7,11,16,11,2), ...rect(7,12,16,12,3),
+        // Jaw/chin shadow
+        ...rect(8,13,15,13,3), ...rect(9,14,14,14,3),
+        // Eyes - half closed, bored, heavy lids
+        ...rect(7,6,9,6,19), // left eye shadow/lid
+        ...rect(13,6,15,6,19), // right eye shadow/lid
+        [7,7,13],[8,7,0],[9,7,19], // left eye: white, pupil, lid below
+        [13,7,19],[14,7,0],[15,7,13], // right eye
+        // Eyebrows - slightly furrowed
+        ...rect(7,5,10,5,5), ...rect(12,5,16,5,5),
+        // Nose
+        [11,8,3],[12,8,3],[11,9,9],[12,9,9],
+        // Mouth - slight downturn
+        [9,11,9],[10,11,18],[11,11,18],[12,11,18],[13,11,9],
+        // Ear hints
+        [5,7,3],[5,8,3],[18,7,3],[18,8,3],
+        // Neck
+        ...rect(9,14,14,15,3),
+        // Hoodie - dark grey, drawstrings
+        ...rect(3,16,20,16,7), ...rect(2,17,21,17,6),
+        ...rect(2,18,21,18,7), ...rect(2,19,21,19,6),
+        ...rect(2,20,21,20,7), ...rect(2,21,21,21,6),
+        ...rect(3,22,20,22,7), ...rect(3,23,20,23,6),
+        // Hoodie collar/neckline
+        ...rect(9,16,14,16,14), [10,15,14],[13,15,14],
+        // Drawstrings
+        [10,17,13],[10,18,13],[10,19,13],[13,17,13],[13,18,13],[13,19,13],
+        // Hoodie pocket area
+        ...rect(7,20,16,21,15),
+        // Chip bag in right hand
+        ...rect(19,14,21,14,10), ...rect(19,15,21,15,11),
+        ...rect(19,16,21,16,10),
+        // Hand holding bag
+        [18,14,2],[18,15,2],
+        // Expression overlays
+        ...(expr === "happy" ? [
+          // Eyes open wider, slight smile
+          [7,7,13],[8,7,0],[9,7,13], [13,7,13],[14,7,0],[15,7,13],
+          [7,6,2],[8,6,2],[9,6,2], [13,6,2],[14,6,2],[15,6,2], // remove heavy lids
+          [9,11,3],[10,11,2],[11,11,2],[12,11,2],[13,11,3], // slight smile
+        ] : []),
+        ...(expr === "sad" ? [
+          // Squinting confused eyes, frown
+          [7,6,19],[8,6,19],[9,6,19], [13,6,19],[14,6,19],[15,6,19],
+          [7,7,19],[8,7,19],[9,7,19], [13,7,19],[14,7,19],[15,7,19], // eyes nearly shut
+          [9,11,3],[10,11,9],[11,11,9],[12,11,9],[13,11,3], // downturn
+          [10,12,3],[11,12,3],[12,12,3], // deeper frown
+        ] : []),
+      ], c);
+    }
+
+    if (id === "boss") {
+      // Patricia: sharp dark bob, angular face, intense stare, red lips, navy suit, pearl earrings
+      const c = { 0:"#0a0a0a", 1:"#0d1b2a", 2:"#d4a574", 3:"#c49464", 4:"#1a0800", 5:"#120500", 6:"#003d5c", 7:"#f0f0f0", 8:"#222", 9:"#ffd700", 10:"#cc0000", 11:"#0077b5", 12:"#0a0a0a", 13:"#ffffff", 14:"#e8b888", 15:"#004466", 16:"#b8845c", 17:"#2a1a0a", 18:"#880000", 19:"#1a1a1a", 20:"#ddd" };
+      return draw([
+        // Hair - severe bob cut, very dark, sharp edges
+        ...rect(6,0,17,0,4), ...rect(5,1,18,1,4), ...rect(4,2,19,2,5),
+        ...rect(4,3,19,3,4), ...rect(4,4,5,4,5), ...rect(18,4,19,4,5),
+        // Hair sides going down - sharp bob
+        ...rect(3,4,4,10,5), ...rect(19,4,20,10,5),
+        // Forehead
+        ...rect(6,4,17,4,2),
+        // Face
+        ...rect(5,5,18,5,2), ...rect(5,6,18,6,14), ...rect(5,7,18,7,2),
+        ...rect(5,8,18,8,14), ...rect(5,9,18,9,2), ...rect(5,10,18,10,14),
+        ...rect(6,11,17,11,2), ...rect(7,12,16,12,3),
+        // Chin - angular, sharp
+        ...rect(8,13,15,13,3), ...rect(9,14,14,14,16),
+        // Eyebrows - thin, arched, sharp
+        [7,5,0],[8,5,0],[9,5,0],[10,5,0],
+        [13,5,0],[14,5,0],[15,5,0],[16,5,0],
+        // Eyes - wide open, intense, dark liner
+        [6,6,19],[7,6,19],[8,6,19],[9,6,19], // left liner top
+        [14,6,19],[15,6,19],[16,6,19],[17,6,19], // right liner top
+        [7,7,13],[8,7,0],[9,7,12], // left eye
+        [14,7,12],[15,7,0],[16,7,13], // right eye
+        [6,7,19],[10,7,19], // outer liner
+        [13,7,19],[17,7,19],
+        // Nose - slim, defined
+        [11,8,3],[12,8,3],[11,9,16],[12,9,16],[11,10,3],[12,10,3],
+        // Nostrils
+        [10,10,16],[13,10,16],
+        // Mouth - red lipstick, defined
+        [9,11,10],[10,11,10],[11,11,18],[12,11,18],[13,11,10],[14,11,10],
+        [10,12,10],[11,12,10],[12,12,10],[13,12,10],
+        // Pearl earrings
+        [4,8,20],[4,9,13],[19,8,20],[19,9,13],
+        // Neck
+        ...rect(9,14,14,15,3),
+        // Suit - dark navy, structured shoulders
+        ...rect(1,16,22,16,6), ...rect(0,17,23,17,15),
+        ...rect(0,18,23,18,6), ...rect(0,19,23,19,15),
+        ...rect(1,20,22,20,6), ...rect(1,21,22,21,15),
+        ...rect(2,22,21,22,6), ...rect(2,23,21,23,15),
+        // Suit collar/lapels - V shape
+        [10,16,13],[11,16,6],[12,16,6],[13,16,13],
+        [9,17,13],[10,17,6],[13,17,6],[14,17,13],
+        [8,18,13],[9,18,6],[14,18,6],[15,18,13],
+        // Shoulder pads - sharp
+        [0,16,6],[1,16,15],[22,16,15],[23,16,6],
+        // Expression overlays
+        ...(expr === "happy" ? [
+          // Eyes slightly softer, hint of smile
+          [9,11,10],[10,11,10],[11,11,2],[12,11,2],[13,11,10],[14,11,10], // smile with lipstick
+          [10,12,10],[11,12,10],[12,12,10],[13,12,10],
+        ] : []),
+        ...(expr === "sad" ? [
+          // Eyes narrower, tight displeasure
+          [7,7,19],[8,7,19],[9,7,19], [14,7,19],[15,7,19],[16,7,19], // eyes narrow
+          [9,11,10],[10,11,18],[11,11,18],[12,11,18],[13,11,10],[14,11,10], // tight frown
+          [10,12,3],[11,12,3],[12,12,3],[13,12,3], // no smile
+        ] : []),
+      ], c);
+    }
+
+    if (id === "engineer") {
+      // Dex: messy brown hair sticking up, stubble, goofy grin, orange space suit, visor pushed up
+      const c = { 0:"#0a0a0a", 1:"#0d1117", 2:"#c49a6c", 3:"#b08860", 4:"#5a3a1a", 5:"#00ff88", 6:"#e87020", 7:"#ff4444", 8:"#222", 9:"#00ccff", 10:"#884400", 11:"#1a1a1a", 12:"#cc5500", 13:"#ffffff", 14:"#d4884c", 15:"#f09030", 16:"#3a3a3a", 17:"#ff8844", 18:"#444", 19:"#aaaaaa", 20:"#666" };
+      return draw([
+        // Hair - messy, sticking up everywhere, brown
+        [8,0,4],[11,0,4],[14,0,4],
+        [7,0,10],[10,1,4],[13,1,10],[16,0,4],
+        ...rect(7,1,16,1,4), ...rect(6,2,17,2,4), ...rect(5,3,18,3,4),
+        // Wild spikes
+        [6,0,4],[9,0,10],[12,0,10],[15,0,4],[17,1,10],
+        // hair sides
+        ...rect(4,4,5,6,10), ...rect(18,4,19,6,10),
+        // Forehead
+        ...rect(6,4,17,4,2),
+        // Visor pushed up on forehead
+        ...rect(6,3,17,3,16), ...rect(5,3,5,3,18), ...rect(18,3,18,3,18),
+        [6,4,9],[7,4,9],[16,4,9],[17,4,9], // visor glint
+        // Face
+        ...rect(5,5,18,5,2), ...rect(5,6,18,6,14), ...rect(5,7,18,7,2),
+        ...rect(5,8,18,8,14), ...rect(5,9,18,9,2), ...rect(5,10,18,10,14),
+        ...rect(6,11,17,11,2), ...rect(7,12,16,12,3),
+        // Jaw + stubble
+        ...rect(8,13,15,13,3),
+        [7,12,3],[8,12,3],[9,12,3],[14,12,3],[15,12,3],[16,12,3],
+        // stubble dots
+        [7,11,3],[8,11,3],[15,11,3],[16,11,3],
+        [8,12,20],[9,12,20],[10,12,20],[13,12,20],[14,12,20],[15,12,20],
+        [8,13,20],[10,13,20],[13,13,20],[15,13,20],
+        // Eyes - wide open, slightly manic, friendly
+        [7,6,13],[8,6,0],[9,6,13], // left eye
+        [14,6,13],[15,6,0],[16,6,13], // right eye
+        // raised eyebrows
+        [7,5,10],[8,5,10],[9,5,10],
+        [14,5,10],[15,5,10],[16,5,10],
+        // Nose
+        [11,8,3],[12,8,3],[11,9,14],[12,9,14],
+        // Mouth - big goofy grin showing teeth
+        [8,10,3],[9,10,3],[10,10,13],[11,10,13],[12,10,13],[13,10,13],[14,10,3],[15,10,3],
+        [9,11,3],[10,11,13],[11,11,13],[12,11,13],[13,11,3],
+        // Ears
+        [4,7,3],[4,8,3],[19,7,3],[19,8,3],
+        // Chin
+        ...rect(9,14,14,14,3),
+        // Neck
+        ...rect(10,14,13,15,3),
+        // Space suit - orange, chunky, high collar
+        ...rect(2,16,21,16,6), ...rect(1,17,22,17,12),
+        ...rect(1,18,22,18,6), ...rect(1,19,22,19,12),
+        ...rect(1,20,22,20,6), ...rect(2,21,21,21,12),
+        ...rect(2,22,21,22,6), ...rect(3,23,20,23,12),
+        // Suit collar - high, rigid
+        ...rect(7,15,16,15,6), ...rect(6,16,7,16,15), ...rect(16,16,17,16,15),
+        // Suit details - patches, seams
+        ...rect(4,19,6,20,17), // left arm patch
+        ...rect(17,19,19,20,17), // right arm patch
+        // Chest panel/zipper
+        [11,17,18],[12,17,18],[11,18,18],[12,18,18],
+        [11,19,18],[12,19,18],[11,20,18],[12,20,18],
+        // Suit shoulder joints
+        ...rect(1,16,3,17,19), ...rect(20,16,22,17,19),
+        // Name tag
+        ...rect(14,18,16,19,13), [15,18,0],[14,19,0],[15,19,0],[16,19,0],
+        // Expression overlays
+        ...(expr === "happy" ? [
+          // Even wider eyes, bigger grin
+          [7,6,13],[8,6,0],[9,6,13], [14,6,13],[15,6,0],[16,6,13],
+          [7,5,10],[8,5,10],[9,5,10],[14,5,10],[15,5,10],[16,5,10], // raised brows
+          [8,10,3],[9,10,13],[10,10,13],[11,10,13],[12,10,13],[13,10,13],[14,10,13],[15,10,3], // huge grin
+          [8,11,3],[9,11,13],[10,11,13],[11,11,13],[12,11,13],[13,11,13],[14,11,3], // teeth row 2
+        ] : []),
+        ...(expr === "sad" ? [
+          // confused look, mouth open
+          [7,6,13],[8,6,0],[9,6,2], [14,6,2],[15,6,0],[16,6,13], // asymmetric eyes
+          [8,5,10],[9,5,10],[14,5,10],[15,5,10], // one brow up one down
+          [7,5,2],[16,5,10], // asymmetric brows
+          [10,10,0],[11,10,0],[12,10,0],[13,10,0], // open mouth dark
+          [9,10,3],[14,10,3],
+          [10,11,3],[11,11,3],[12,11,3],[13,11,3], // jaw
+        ] : []),
+      ], c);
+    }
+
+    return null;
+  };
+  const scenario = SCENARIOS[scenarioIdx];
+  const round = scenario ? scenario.rounds[roundIdx] : null;
+    const font = "'Segoe UI', 'Helvetica Neue', Helvetica, sans-serif";
+  // Inject animation style
+  useEffect(() => { const style = document.createElement('style'); style.textContent = '@keyframes floatUp { 0% { opacity: 1; transform: translateX(-50%) translateY(0); } 100% { opacity: 0; transform: translateX(-50%) translateY(-30px); } }'; document.head.appendChild(style); return () => document.head.removeChild(style); }, []);
+  const s = scenario || SCENARIOS[0];
+  const startScenario = (idx) => { setScenarioIdx(idx); setRoundIdx(0); setPhase("question"); setSelected(null); setDrillSelected(null); setDrillIdx(0); setShowDrillResult(false); setCorrectCount(0); setTotalAttempts(0); setErrorLog([]); setExpression("neutral"); setPointPopup(null); setPoints(0); setLastResponse(null); const sc = SCENARIOS[idx]; setShuffledOptions(shuffle(sc.rounds[0].options)); setScreen("interrogation"); };
+  const handleAnswer = (option) => { if (selected !== null) return; setSelected(option); setTotalAttempts(p => p + 1); if (option.correct) { setCorrectCount(p => p + 1); setExpression("happy"); setPoints(p => p + 100); setPointPopup({ amount: 100, positive: true }); setLastResponse(round.correctResponse); setTimeout(() => { setPointPopup(null); setExpression("neutral"); }, 1500); setTimeout(() => advanceRound(), 1600); } else { if (option.errorType) setErrorLog(p => [...p, option.errorType]); setExpression("sad"); setPoints(p => Math.max(0, p - 25)); setPointPopup({ amount: -25, positive: false }); setLastResponse(round.wrongResponse); setTimeout(() => { setPointPopup(null); setExpression("neutral"); }, 1500); setPhase("explanation"); } };
+  const startDrill = () => { setDrillIdx(0); setDrillSelected(null); setShowDrillResult(false); setPhase("drill"); };
+  const handleDrill = (opt) => { if (showDrillResult) return; setDrillSelected(opt); setShowDrillResult(true); };
+  const afterDrill = () => { const correct = drillSelected && drillSelected.correct; if (!correct && drillIdx === 0 && selected.drills && selected.drills.length > 1) { setDrillIdx(1); setDrillSelected(null); setShowDrillResult(false); setPhase("drill"); } else { setSelected(null); setShuffledOptions(shuffle(round.options)); setPhase("retry"); } };
+  const handleRetry = (option) => { if (selected !== null) return; setSelected(option); setTotalAttempts(p => p + 1); if (option.correct) { setCorrectCount(p => p + 1); setExpression("happy"); setPoints(p => p + 50); setPointPopup({ amount: 50, positive: true }); setLastResponse(round.correctResponse); } else { setExpression("sad"); setPointPopup({ amount: 0, positive: false }); setLastResponse(round.correctResponse); } setTimeout(() => { setPointPopup(null); setExpression("neutral"); }, 1200); setTimeout(() => advanceRound(), 1300); };
+  const advanceRound = () => { if (roundIdx + 1 < scenario.rounds.length) { const n = roundIdx + 1; setRoundIdx(n); setShuffledOptions(shuffle(scenario.rounds[n].options)); setPhase("question"); setSelected(null); setDrillSelected(null); setDrillIdx(0); setShowDrillResult(false); } else { setScenarioStats(p => [...p, { title: scenario.title, total: scenario.rounds.length, correct: correctCount, attempts: totalAttempts, errors: [...errorLog], points }]); setAllErrors(p => [...p, ...errorLog]); setScreen("case_complete"); } };
+  const nextScenario = () => { if (scenarioIdx + 1 < SCENARIOS.length) startScenario(scenarioIdx + 1); else setScreen("final"); };
+  if (screen === "title") return (<div style={{ width: "100%", minHeight: 540, background: "linear-gradient(180deg, #0a0a0a 0%, #1a1a1a 100%)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: font, color: "#e0e0e0", padding: 24, textAlign: "center" }}><div style={{ fontSize: 11, letterSpacing: 8, color: "#666", marginBottom: 12, textTransform: "uppercase" }}>ESL Game Show Presents</div><h1 style={{ fontSize: 36, margin: "0 0 4px", color: "#fff", letterSpacing: 2, fontWeight: 700 }}>QUESTION</h1><h1 style={{ fontSize: 36, margin: "0 0 16px", color: "#e63946", letterSpacing: 2, fontWeight: 700 }}>DETECTIVE</h1><div style={{ width: 60, height: 2, background: "#e63946", marginBottom: 16 }} /><div style={{ fontSize: 12, color: "#888", letterSpacing: 2, marginBottom: 20, textTransform: "uppercase" }}>Lesson 1: Past Simple & Past Continuous Questions</div><p style={{ fontSize: 13, color: "#888", maxWidth: 400, lineHeight: 1.7, margin: "0 0 28px" }}>Three cases. Three uncooperative people. Ask the right questions — with correct grammar — to uncover the truth.</p><div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 340, marginBottom: 24 }}>{SCENARIOS.map((sc, i) => (<button key={i} onClick={() => startScenario(i)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "rgba(255,255,255,0.03)", border: `1px solid ${sc.color}33`, borderRadius: 6, cursor: "pointer", fontFamily: font, textAlign: "left", width: "100%" }}><Portrait id={sc.id} size={48} /><div><div style={{ fontSize: 13, color: sc.color, fontWeight: 700 }}>{sc.title}</div><div style={{ fontSize: 11, color: "#666" }}>{sc.subtitle}</div></div><span style={{ marginLeft: "auto", fontSize: 11, color: "#555" }}>PLAY →</span></button>))}</div><button onClick={() => { setIntroPage(0); setScreen("intro"); }} style={{ padding: "14px 40px", background: "#e63946", color: "#fff", border: "none", borderRadius: 4, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 2, textTransform: "uppercase" }}>Start With Lesson Intro</button></div>);
+  if (screen === "intro") { const section = LESSON_INTRO.sections[introPage]; return (<div style={{ width: "100%", minHeight: 540, background: "linear-gradient(180deg, #0a0a0a 0%, #141414 100%)", display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}><div style={{ padding: "12px 16px", borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(0,0,0,0.3)", display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: 13, color: "#e63946", fontWeight: 700 }}>{LESSON_INTRO.title}</span><span style={{ fontSize: 11, color: "#555" }}>{introPage + 1} / {LESSON_INTRO.sections.length}</span></div><div style={{ flex: 1, padding: 24, overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center" }}><h2 style={{ fontSize: 18, color: "#fff", margin: "0 0 20px", letterSpacing: 1 }}>{section.heading}</h2><div style={{ maxWidth: 500, width: "100%", whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.8, color: "#ccc", background: "rgba(255,255,255,0.03)", padding: 20, borderRadius: 8 }}>{section.body}</div></div><div style={{ padding: 16, borderTop: "1px solid rgba(255,255,255,0.06)", display: "flex", justifyContent: "space-between" }}>{introPage > 0 ? <button onClick={() => setIntroPage(p => p - 1)} style={{ padding: "10px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 4, color: "#aaa", fontSize: 12, cursor: "pointer", fontFamily: font }}>← BACK</button> : <div />}<button onClick={() => { if (introPage + 1 < LESSON_INTRO.sections.length) setIntroPage(p => p + 1); else startScenario(0); }} style={{ padding: "10px 24px", background: "#e63946", color: "#fff", border: "none", borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 1 }}>{introPage + 1 < LESSON_INTRO.sections.length ? "NEXT →" : "START CASE 1 →"}</button></div></div>); }
+  if (screen === "interrogation" && round) {
+    const activeDrills = selected && !selected.correct && selected.drills ? selected.drills : [];
+    const currentDrill = activeDrills[drillIdx];
+
+    return (
+      <div style={{ width: "100%", minHeight: 540, background: s.bgGrad, display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}>
+        {/* Top bar - compact */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", background: "rgba(0,0,0,0.5)", borderBottom: `2px solid ${s.color}44`, flexShrink: 0 }}>
+          <span style={{ fontSize: 11, color: s.color, fontWeight: 700, letterSpacing: 1 }}>{s.title}</span>
+          <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+            <span style={{ fontSize: 11, color: "#666" }}>Q{roundIdx + 1}/{scenario.rounds.length}</span>
+            <span style={{ fontSize: 13, color: "#ffd700", fontWeight: 700 }}>{points}<span style={{ fontSize: 9, color: "#997a00", marginLeft: 2 }}>PTS</span></span>
+          </div>
+        </div>
+
+        {/* Main content */}
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {/* Character + dialogue row */}
+          <div style={{ display: "flex", gap: 12, padding: "10px 14px 6px", alignItems: "stretch", flexShrink: 0 }}>
+            {/* Portrait column */}
+            <div style={{ position: "relative", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <Portrait id={s.id} size={130} expr={expression} />
+              {pointPopup && (
+                <div style={{ position: "absolute", top: -16, left: "50%", transform: "translateX(-50%)", fontSize: 20, fontWeight: 700, color: pointPopup.positive ? "#4caf50" : "#f44336", animation: "floatUp 1.2s ease-out forwards", whiteSpace: "nowrap", textShadow: "0 2px 6px rgba(0,0,0,0.9)" }}>
+                  {pointPopup.positive ? "+" : ""}{pointPopup.amount}
+                </div>
+              )}
+              <div style={{ fontSize: 11, color: s.color, fontWeight: 700, marginTop: 4, letterSpacing: 1 }}>{s.npcName}</div>
+            </div>
+
+            {/* Dialogue column */}
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minWidth: 0, justifyContent: "center" }}>
+              {lastResponse && (
+                <div style={{ padding: "8px 12px", background: "rgba(255,255,255,0.04)", borderLeft: `3px solid ${s.color}55`, borderRadius: "0 6px 6px 0", maxHeight: 80, overflow: "auto" }}>
+                  <div style={{ fontSize: 12, color: "#bbb", lineHeight: 1.5 }}>{lastResponse}</div>
+                </div>
+              )}
+              <div style={{ padding: "8px 12px", background: "rgba(0,0,0,0.35)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 6 }}>
+                <div style={{ fontSize: 12, color: "#aaa", lineHeight: 1.5 }}>{round.context}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Choices / drills / explanations */}
+          <div style={{ padding: "8px 14px 14px", overflow: "auto", display: "flex", flexDirection: "column" }}>
+            {phase === "question" && !selected && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                {shuffledOptions.map((opt, i) => (
+                  <button key={i} onClick={() => handleAnswer(opt)} style={{
+                    padding: "9px 12px", borderRadius: 5, fontSize: 13, fontFamily: font, cursor: "pointer", textAlign: "left", lineHeight: 1.4,
+                    background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", color: "#e0e0e0",
+                  }}>{opt.text}</button>
+                ))}
+              </div>
+            )}
+
+            {phase === "question" && selected && selected.correct && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1 }}>
+                <div style={{ fontSize: 16, color: "#4caf50", fontWeight: 700 }}>✓ Correct!</div>
+              </div>
+            )}
+
+            {phase === "explanation" && selected && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ padding: 10, background: "rgba(244,67,54,0.07)", border: "1px solid rgba(244,67,54,0.2)", borderRadius: 6 }}>
+                  <div style={{ fontSize: 10, color: "#f44336", fontWeight: 700, letterSpacing: 1, marginBottom: 3 }}>WHY THIS IS WRONG</div>
+                  <div style={{ fontSize: 12, color: "#ccc", lineHeight: 1.6 }}>{selected.explanation}</div>
+                </div>
+                <div style={{ padding: 8, background: "rgba(76,175,80,0.07)", border: "1px solid rgba(76,175,80,0.2)", borderRadius: 6 }}>
+                  <div style={{ fontSize: 10, color: "#4caf50", fontWeight: 700, letterSpacing: 1, marginBottom: 3 }}>CORRECT ANSWER</div>
+                  <div style={{ fontSize: 12, color: "#e0e0e0" }}>{round.options.find(o => o.correct).text}</div>
+                </div>
+                <button onClick={startDrill} style={{ padding: "9px 20px", background: s.color, color: "#fff", border: "none", borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 1 }}>PRACTICE THIS →</button>
+              </div>
+            )}
+
+            {phase === "drill" && currentDrill && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ fontSize: 10, color: "#ff9800", fontWeight: 700, letterSpacing: 1 }}>QUICK DRILL {drillIdx + 1}</div>
+                <div style={{ fontSize: 12, color: "#999", lineHeight: 1.5 }}>{currentDrill.prompt}</div>
+                {currentDrill.options.map((opt, i) => (
+                  <button key={i} onClick={() => handleDrill(opt)} disabled={showDrillResult} style={{
+                    padding: "9px 12px", borderRadius: 5, fontSize: 13, fontFamily: font, cursor: showDrillResult ? "default" : "pointer", textAlign: "left", lineHeight: 1.4,
+                    background: showDrillResult && drillSelected === opt ? (opt.correct ? "rgba(76,175,80,0.2)" : "rgba(244,67,54,0.2)") : showDrillResult && opt.correct ? "rgba(76,175,80,0.1)" : "rgba(255,255,255,0.04)",
+                    border: showDrillResult && drillSelected === opt ? `1px solid ${opt.correct ? "#4caf50" : "#f44336"}` : showDrillResult && opt.correct ? "1px solid #4caf5088" : "1px solid rgba(255,255,255,0.1)",
+                    color: "#e0e0e0",
+                  }}>{opt.text}</button>
+                ))}
+                {showDrillResult && (
+                  <>
+                    <div style={{ fontSize: 12, color: drillSelected.correct ? "#4caf50" : "#f44336", fontWeight: 700 }}>{drillSelected.correct ? "✓ Got it!" : "✗ Not quite."}</div>
+                    <div style={{ fontSize: 12, color: "#aaa", lineHeight: 1.5 }}>{currentDrill.explanation}</div>
+                    <button onClick={afterDrill} style={{ padding: "9px 20px", background: s.color, color: "#fff", border: "none", borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 1 }}>
+                      {!drillSelected.correct && drillIdx === 0 && activeDrills.length > 1 ? "ONE MORE PRACTICE →" : "TRY THE ORIGINAL AGAIN →"}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {phase === "retry" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <div style={{ fontSize: 10, color: "#ff9800", fontWeight: 700, letterSpacing: 1, marginBottom: 2 }}>TRY AGAIN</div>
+                {shuffledOptions.map((opt, i) => (
+                  <button key={i} onClick={() => handleRetry(opt)} disabled={selected !== null} style={{
+                    padding: "9px 12px", borderRadius: 5, fontSize: 13, fontFamily: font, cursor: selected ? "default" : "pointer", textAlign: "left", lineHeight: 1.4,
+                    background: selected === opt ? (opt.correct ? "rgba(76,175,80,0.2)" : "rgba(244,67,54,0.2)") : "rgba(255,255,255,0.04)",
+                    border: selected === opt ? `1px solid ${opt.correct ? "#4caf50" : "#f44336"}` : "1px solid rgba(255,255,255,0.1)",
+                    color: "#e0e0e0",
+                  }}>{opt.text}</button>
+                ))}
+                {selected && (
+                  <div style={{ fontSize: 13, color: selected.correct ? "#4caf50" : "#ff9800", fontWeight: 700, textAlign: "center", marginTop: 4 }}>
+                    {selected.correct ? "✓ Got it this time!" : "The correct answer has been highlighted. Moving on..."}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (screen === "case_complete") { const errCounts = {}; errorLog.forEach(e => { errCounts[e] = (errCounts[e] || 0) + 1; }); const sortedErrs = Object.entries(errCounts).sort((a,b) => b[1] - a[1]); const pts = Math.round((correctCount / Math.max(totalAttempts, 1)) * 100); return (<div style={{ width: "100%", minHeight: 540, background: s.bgGrad, display: "flex", flexDirection: "column", alignItems: "center", fontFamily: font, color: "#e0e0e0", padding: 24, overflow: "auto" }}><div style={{ fontSize: 48, marginBottom: 12, marginTop: 16 }}>🏆</div><h2 style={{ fontSize: 22, color: "#4caf50", margin: "0 0 4px", letterSpacing: 2 }}>CASE SOLVED!</h2><p style={{ fontSize: 13, color: "#888", margin: "0 0 16px" }}>{s.title} complete.</p><div style={{ display: "flex", gap: 16, marginBottom: 16 }}><div style={{ padding: "14px 20px", background: "rgba(255,255,255,0.03)", borderRadius: 6, textAlign: "center" }}><div style={{ fontSize: 28, color: pts >= 80 ? "#4caf50" : pts >= 50 ? "#ff9800" : "#f44336", fontWeight: 700 }}>{pts}%</div><div style={{ fontSize: 10, color: "#666", marginTop: 2 }}>SCORE</div></div><div style={{ padding: "14px 20px", background: "rgba(255,255,255,0.03)", borderRadius: 6, textAlign: "center" }}><div style={{ fontSize: 24, color: correctCount === totalAttempts ? "#4caf50" : "#ff9800", fontWeight: 700 }}>{correctCount}/{totalAttempts}</div><div style={{ fontSize: 10, color: "#666", marginTop: 2 }}>FIRST TRY</div></div></div>{sortedErrs.length > 0 && (<div style={{ maxWidth: 440, width: "100%", marginBottom: 16 }}><div style={{ fontSize: 10, letterSpacing: 3, color: "#f44336", marginBottom: 8, textTransform: "uppercase", fontWeight: 700 }}>Mistakes Breakdown</div>{sortedErrs.map(([type, count], i) => (<div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", marginBottom: 4, background: "rgba(244,67,54,0.06)", border: "1px solid rgba(244,67,54,0.15)", borderRadius: 4 }}><span style={{ fontSize: 12, color: "#ccc", flex: 1 }}>{ERROR_LABELS[type] || type}</span><span style={{ fontSize: 13, color: "#f44336", fontWeight: 700, marginLeft: 12 }}>×{count}</span></div>))}</div>)}{sortedErrs.length === 0 && <p style={{ fontSize: 13, color: "#4caf50", marginBottom: 16 }}>Perfect — no mistakes this round!</p>}<button onClick={nextScenario} style={{ padding: "12px 32px", background: s.color, color: "#fff", border: "none", borderRadius: 4, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 2, marginBottom: 16 }}>{scenarioIdx + 1 < SCENARIOS.length ? "NEXT CASE →" : "VIEW RESULTS →"}</button></div>); }
+  if (screen === "final") { const tc = scenarioStats.reduce((a, b) => a + b.correct, 0); const ta = scenarioStats.reduce((a, b) => a + b.attempts, 0); const tp = scenarioStats.reduce((a, b) => a + (b.points || 0), 0); const totalPts = Math.round((tc / Math.max(ta, 1)) * 100); const allErrCounts = {}; allErrors.forEach(e => { allErrCounts[e] = (allErrCounts[e] || 0) + 1; }); const sortedAllErrs = Object.entries(allErrCounts).sort((a,b) => b[1] - a[1]); return (<div style={{ width: "100%", minHeight: 540, background: "linear-gradient(180deg, #0a0a0a 0%, #1a1a1a 100%)", display: "flex", flexDirection: "column", alignItems: "center", fontFamily: font, color: "#e0e0e0", padding: 24, overflow: "auto" }}><div style={{ fontSize: 11, letterSpacing: 6, color: "#666", marginBottom: 12, marginTop: 16, textTransform: "uppercase" }}>Lesson Complete</div><h2 style={{ fontSize: 28, color: "#fff", margin: "0 0 4px", letterSpacing: 2 }}>ALL CASES CLOSED</h2><div style={{ width: 60, height: 2, background: "#e63946", margin: "16px 0 20px" }} /><div style={{ display: "flex", gap: 20, marginBottom: 20, flexWrap: "wrap", justifyContent: "center" }}><div style={{ padding: 20, background: "rgba(255,255,255,0.03)", borderRadius: 8, textAlign: "center" }}><div style={{ fontSize: 36, color: totalPts >= 80 ? "#4caf50" : totalPts >= 50 ? "#ff9800" : "#f44336", fontWeight: 700 }}>{totalPts}%</div><div style={{ fontSize: 10, color: "#666", letterSpacing: 2, marginTop: 4 }}>TOTAL SCORE</div></div><div style={{ padding: 20, background: "rgba(255,255,255,0.03)", borderRadius: 8, textAlign: "center" }}><div style={{ fontSize: 32, color: tc === ta ? "#4caf50" : "#ff9800", fontWeight: 700 }}>{tc}/{ta}</div><div style={{ fontSize: 10, color: "#666", letterSpacing: 2, marginTop: 4 }}>FIRST TRY</div></div><div style={{ padding: 20, background: "rgba(255,255,255,0.03)", borderRadius: 8, textAlign: "center" }}><div style={{ fontSize: 32, color: "#ffd700", fontWeight: 700 }}>{tp}</div><div style={{ fontSize: 10, color: "#666", letterSpacing: 2, marginTop: 4 }}>TOTAL POINTS</div></div></div><div style={{ maxWidth: 440, width: "100%", marginBottom: 16 }}><div style={{ fontSize: 10, letterSpacing: 3, color: "#888", marginBottom: 8, textTransform: "uppercase" }}>Per Case</div>{scenarioStats.map((sc, i) => { const pct = Math.round((sc.correct / Math.max(sc.attempts, 1)) * 100); return (<div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}><span style={{ fontSize: 13, color: "#aaa" }}>{sc.title}</span><div style={{ display: "flex", gap: 12, alignItems: "center" }}><span style={{ fontSize: 12, color: pct >= 80 ? "#4caf50" : pct >= 50 ? "#ff9800" : "#f44336" }}>{pct}%</span><span style={{ fontSize: 11, color: "#ffd700" }}>{sc.points || 0}pts</span><span style={{ fontSize: 11, color: "#666" }}>{sc.correct}/{sc.attempts}</span></div></div>);})}</div>{sortedAllErrs.length > 0 && (<div style={{ maxWidth: 440, width: "100%", marginBottom: 20 }}><div style={{ fontSize: 10, letterSpacing: 3, color: "#f44336", marginBottom: 8, textTransform: "uppercase", fontWeight: 700 }}>Areas to Focus On</div>{sortedAllErrs.map(([type, count], i) => (<div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", marginBottom: 4, background: i === 0 ? "rgba(244,67,54,0.1)" : "rgba(244,67,54,0.04)", border: `1px solid ${i === 0 ? "rgba(244,67,54,0.3)" : "rgba(244,67,54,0.1)"}`, borderRadius: 4 }}><span style={{ fontSize: 12, color: i === 0 ? "#ff6b6b" : "#bbb", flex: 1 }}>{i === 0 ? "⚠️ " : ""}{ERROR_LABELS[type] || type}</span><span style={{ fontSize: 13, color: "#f44336", fontWeight: 700, marginLeft: 12 }}>×{count}</span></div>))}</div>)}{sortedAllErrs.length === 0 && <p style={{ fontSize: 14, color: "#4caf50", marginBottom: 20, fontWeight: 700 }}>PERFECT SCORE — No mistakes across all cases!</p>}<button onClick={() => { setScenarioStats([]); setAllErrors([]); setScreen("title"); }} style={{ padding: "12px 32px", background: "#e63946", color: "#fff", border: "none", borderRadius: 4, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 2, marginBottom: 16 }}>PLAY AGAIN</button></div>); }
+  return null;
+}
+
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(QuestionDetective));
+</script>
+</body>
+</html>

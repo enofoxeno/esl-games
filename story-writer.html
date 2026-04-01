@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Story Writer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0a0a; min-height: 100vh; }
+#root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+
+
+// ============================================================
+// SCENARIO POOL — 12 scenarios, game picks 4 randomly
+// ============================================================
+const ALL_SCENARIOS = [
+  {
+    id: "ac_repair",
+    title: "The AC Quote",
+    character: "You are an HVAC technician",
+    prompt: "A homeowner called you because their AC wasn't cooling properly. Two other companies had quoted them $3,500-$4,000 for a new compressor. You found the actual problem was low refrigerant — a $180 fix. The unit has been running fine since.",
+    warmup: {
+      hooks: [
+        { text: "A homeowner called me after two companies quoted her $4,000 for a new compressor.", correct: true, structural: true },
+        { text: "I want to talk about a job I did last month that was really interesting.", correct: true, structural: false },
+        { text: "A homeowner has called me after two companies quoted her $4,000 for a new compressor.", correct: false, structural: true },
+        { text: "Working in HVAC means you see a lot of different problems every day.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "I checked the refrigerant levels before touching anything else. Low by about 2 pounds. Recharged the system and tested it for an hour. Cooled down to 68 degrees with no issues. Total cost to the customer: $180.", correct: true, structural: true },
+        { text: "I checked the refrigerant levels before touching anything else. Low by about 2 pounds. Recharged the system and tested it for an hour. Cooled down to 68 degrees with no issues. Total cost to customer: $180.", correct: false, structural: true },
+        { text: "I used my expertise and experience to carefully diagnose the problem. After thorough investigation, I was able to determine that the issue was much simpler than originally thought.", correct: true, structural: false },
+        { text: "The other companies had gone straight to recommending a full compressor replacement without checking the basics. The compressor was fine — it just didn't have enough refrigerant to work with.", correct: true, structural: true },
+      ],
+      takeaways: [
+        { text: "Always check the simple stuff first. A $180 recharge saved this customer $3,800.", correct: true, structural: true },
+        { text: "Always check simple stuff first. $180 recharge saved this customer $3,800.", correct: false, structural: true },
+        { text: "It was a good job and the customer was happy with the result.", correct: true, structural: false },
+        { text: "The most expensive quote isn't always the right one. Sometimes the fix takes 30 minutes, not 3 days.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "plumber",
+    title: "The Leak Nobody Found",
+    character: "You are a plumber",
+    prompt: "A restaurant owner had a water bill that was $600 higher than usual for three months straight. Two other plumbers came out and couldn't find the leak. You used a thermal camera and found it — a pipe leaking behind the walk-in freezer wall. Repair took 2 hours.",
+    warmup: {
+      hooks: [
+        { text: "A restaurant owner had been paying an extra $600 a month in water for three months. Nobody could figure out why.", correct: true, structural: true },
+        { text: "I have been working as a plumber for fifteen years and I seen many difficult jobs.", correct: false, structural: false },
+        { text: "Last month I got a call from a restaurant with a leak that two other plumbers had missed.", correct: true, structural: true },
+        { text: "Finding leaks is one of the most common things I do in my line of work.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "The other plumbers had checked the obvious spots — under sinks, behind toilets, water heater connections. All dry. I brought a thermal camera and scanned the walls. Found a cold spot behind the walk-in freezer. Opened up the wall — pinhole leak in a copper joint, spraying a fine mist 24 hours a day.", correct: true, structural: true },
+        { text: "The other plumbers had checked obvious spots — under sinks, behind toilets, water heater connections. All dry. I brought thermal camera and scanned walls. Found cold spot behind walk-in freezer.", correct: false, structural: true },
+        { text: "I used my thermal imaging equipment which is very useful for detecting hidden leaks in commercial properties. It's an important tool that every plumber should have.", correct: true, structural: false },
+        { text: "Two hours to fix. The repair itself cost $350. The restaurant had already wasted $1,800 in water bills over three months — plus whatever the other plumbers charged for finding nothing.", correct: true, structural: true },
+      ],
+      takeaways: [
+        { text: "The right tool finds what experience alone can miss. A $350 repair stopped $600 a month in waste.", correct: true, structural: true },
+        { text: "The right tool finds what experience alone can miss. A $350 repair has stopped $600 a month in waste.", correct: false, structural: true },
+        { text: "It was a difficult job but I was glad I could help the restaurant owner.", correct: true, structural: false },
+        { text: "Not every leak is visible. Sometimes you need to look through the walls, not just at them.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "electrician",
+    title: "The Flickering Office",
+    character: "You are an electrician",
+    prompt: "An office building had lights flickering on the third floor for weeks. The building manager had already replaced all the bulbs and called an electrician who couldn't find the issue. You traced it to a loose neutral connection in the main panel — a 15-minute fix that could have started a fire if left alone.",
+    warmup: {
+      hooks: [
+        { text: "An office building had flickering lights on the third floor for three weeks. One electrician had already come out and found nothing.", correct: true, structural: true },
+        { text: "I would like to tell you about an electrical problem I fixed recently at an office building.", correct: true, structural: false },
+        { text: "An office building has had flickering lights on the third floor for three weeks.", correct: false, structural: true },
+        { text: "Electrical problems can be very dangerous if they are not fixed properly by a qualified electrician.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "The building manager had spent $400 replacing every bulb on the floor. The previous electrician checked the switches and wiring in the ceiling. I went straight to the main panel on the first floor. Found a loose neutral connection — the wire had about a millimeter of play. Tightened it. Flickering stopped.", correct: true, structural: true },
+        { text: "Building manager had spent $400 replacing every bulb on floor. Previous electrician checked switches and wiring in ceiling. I went straight to main panel. Found loose neutral connection.", correct: false, structural: true },
+        { text: "I have extensive experience with commercial electrical systems and I knew right away where to look based on the symptoms that were described to me.", correct: true, structural: false },
+        { text: "The fix took 15 minutes. But if that connection had stayed loose, the heat buildup could have eventually caused an arc fault. That's how electrical fires start in commercial buildings.", correct: true, structural: true },
+      ],
+      takeaways: [
+        { text: "Flickering lights aren't just annoying — they're a warning. This one was 15 minutes from being a work order and maybe six months from being a fire.", correct: true, structural: true },
+        { text: "Flickering lights aren't just annoying — they're warning. This one was 15 minutes from being work order and maybe six months from being fire.", correct: false, structural: true },
+        { text: "I was happy to solve the problem and the building manager was very grateful.", correct: true, structural: false },
+        { text: "When the obvious fix doesn't work, go upstream. The problem is usually where nobody thought to look.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "it_support",
+    title: "The Slow Network",
+    character: "You are an IT support technician",
+    prompt: "A small accounting firm called because their network had been painfully slow for two weeks. The previous IT company had recommended replacing all their networking equipment — a $12,000 quote. You found the problem: a firmware update on the router had turned on bandwidth throttling by default. You changed one setting.",
+    warmup: {
+      hooks: [
+        { text: "An accounting firm was about to spend $12,000 on new networking equipment because their internet was slow. The fix was one checkbox in the router settings.", correct: true, structural: true },
+        { text: "I am an IT professional and today I want to share a story about a networking issue.", correct: true, structural: false },
+        { text: "An accounting firm was about to spend $12,000 on new networking equipment because their internet has been slow.", correct: false, structural: true },
+        { text: "Network problems are very common in small businesses and can have many different causes.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "Their previous IT company ran speed tests, checked cables, and recommended replacing the switch, router, and all access points. I asked one question first: when did the slowness start? Two weeks ago. What else changed two weeks ago? The router had auto-updated its firmware. I logged in, found that the update had enabled a bandwidth management feature that was throttling every connection to 10 Mbps.", correct: true, structural: true },
+        { text: "Their previous IT company ran speed tests, checked cables, and recommended replacing switch, router, and all access points. I asked one question first: when did slowness start? Two weeks ago.", correct: false, structural: true },
+        { text: "Turned off the throttling. Network speed went from 10 Mbps back to their full 200 Mbps. The whole thing took about 20 minutes including the drive over.", correct: true, structural: true },
+        { text: "I used my knowledge and experience to quickly identify the root cause of the problem, which saved the client a significant amount of money.", correct: true, structural: false },
+      ],
+      takeaways: [
+        { text: "Before replacing hardware, ask what changed. A $0 settings change saved this firm $12,000.", correct: true, structural: true },
+        { text: "Before replacing hardware, ask what changed. A $0 settings change have saved this firm $12,000.", correct: false, structural: true },
+        { text: "The client was very happy and has continued to use our services.", correct: true, structural: false },
+        { text: "The most expensive recommendation isn't always the right one. Start with 'what changed recently?' and work from there.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "painter",
+    title: "The Peeling Paint",
+    character: "You are a house painter",
+    prompt: "A homeowner hired you to repaint their bathroom ceiling. The paint was peeling badly. They'd already had it repainted twice in two years by other painters. You looked at it and told them the problem wasn't the paint — it was a ventilation issue. Their bathroom fan wasn't actually connected to the vent duct. Moisture was building up and destroying every paint job.",
+    warmup: {
+      hooks: [
+        { text: "A homeowner had their bathroom ceiling painted three times in two years. The paint kept peeling. The problem was never the paint.", correct: true, structural: true },
+        { text: "I have been painting houses for twelve years and I want to tell you about a common problem.", correct: true, structural: false },
+        { text: "A homeowner has had their bathroom ceiling painted three times in two years.", correct: false, structural: true },
+        { text: "When paint peels on bathroom ceilings, there is usually an underlying cause that needs to be addressed.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "I went up into the attic before opening a single paint can. The bathroom exhaust fan was running, but the duct wasn't connected to anything — just blowing hot, moist air straight into the attic space above the ceiling. Every shower was pumping moisture directly into the drywall from above.", correct: true, structural: true },
+        { text: "I went up into attic before opening single paint can. The bathroom exhaust fan was running, but duct wasn't connected to anything — just blowing hot, moist air straight into attic space above ceiling.", correct: false, structural: true },
+        { text: "I told them to get the duct connected properly first. A handyman did it for $200. I came back the following week, sealed the ceiling with moisture-blocking primer, and painted it. That was eight months ago — no peeling.", correct: true, structural: true },
+        { text: "As a professional painter, I always inspect the conditions before starting a job because paint adhesion depends on many environmental factors.", correct: true, structural: false },
+      ],
+      takeaways: [
+        { text: "Paint doesn't fail for no reason. If it keeps peeling in the same spot, the problem is behind the wall, not on it.", correct: true, structural: true },
+        { text: "Paint doesn't fail for no reason. If it keeps peeling in same spot, problem is behind wall, not on it.", correct: false, structural: true },
+        { text: "The customer was very satisfied with the result and recommended me to their neighbors.", correct: true, structural: false },
+        { text: "Two painters before me just repainted over the symptom. Five minutes in the attic would have saved the homeowner a year of frustration.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "auto_mechanic",
+    title: "The Engine Light",
+    character: "You are a car mechanic",
+    prompt: "A customer brought in their car with the check engine light on. The dealership had quoted $1,200 for an oxygen sensor replacement. You scanned the code — same code the dealership saw. But you also checked the wiring harness and found a corroded connector causing false readings. Cleaned the connector with electrical contact cleaner. $40 job. Light hasn't come back on in four months.",
+    warmup: {
+      hooks: [
+        { text: "The dealership quoted $1,200 to replace an oxygen sensor. The actual problem was a dirty connector. I fixed it for $40.", correct: true, structural: true },
+        { text: "I want to share a recent experience I had with a customer's car that shows the importance of thorough diagnostics.", correct: true, structural: false },
+        { text: "The dealership has quoted $1,200 to replace an oxygen sensor. The actual problem was dirty connector.", correct: false, structural: true },
+        { text: "Check engine lights can be caused by many different things and proper diagnosis is essential.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "The diagnostic code pointed to the oxygen sensor — same code the dealership read. But a code tells you what's reporting a problem, not what's causing it. I checked the wiring harness going to the sensor. Found a corroded connector — green buildup, barely making contact. Cleaned it with electrical contact cleaner, reassembled it, cleared the code.", correct: true, structural: true },
+        { text: "Diagnostic code pointed to oxygen sensor — same code dealership read. But code tells you what's reporting problem, not what's causing it. I checked wiring harness going to sensor.", correct: false, structural: true },
+        { text: "$40 for the visit. Code hasn't come back in four months. The sensor itself was fine — it was just getting bad data through a dirty connection.", correct: true, structural: true },
+        { text: "My approach to diagnostics is always to look beyond the error code and investigate the complete system before recommending any parts replacement.", correct: true, structural: false },
+      ],
+      takeaways: [
+        { text: "An error code tells you where to look, not what to replace. Checking the wiring before swapping the part saved this customer $1,160.", correct: true, structural: true },
+        { text: "An error code tells you where to look, not what to replace. Checking wiring before swapping part have saved this customer $1,160.", correct: false, structural: true },
+        { text: "It was a straightforward job and I was glad to help.", correct: true, structural: false },
+        { text: "Don't replace parts based on codes alone. A five-minute wiring check is free and might be the whole fix.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "roofer",
+    title: "The Ceiling Stain",
+    character: "You are a roofing contractor",
+    prompt: "A homeowner had a water stain on their living room ceiling. Another roofer had come out, found a cracked shingle directly above the stain, and quoted $2,800 for a partial roof repair. You went into the attic and found the actual source — a bathroom vent pipe boot that had cracked. The water was running along a rafter and dripping 15 feet away from the actual leak. $250 fix.",
+    warmup: {
+      hooks: [
+        { text: "A homeowner was about to pay $2,800 to fix the wrong part of their roof. The real leak was 15 feet away from where everyone was looking.", correct: true, structural: true },
+        { text: "Roof leaks are tricky because water doesn't always come straight down.", correct: true, structural: false },
+        { text: "A homeowner was about to pay $2,800 to fix wrong part of their roof. Real leak was 15 feet away.", correct: false, structural: true },
+        { text: "I recently had a job that was a good example of why proper leak detection matters.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "The previous roofer saw a cracked shingle above the ceiling stain and assumed that was the source. Reasonable guess — but wrong. I went into the attic with a flashlight. The water trail along the rafter led from the stain all the way back to a cracked pipe boot around the bathroom vent, 15 feet away.", correct: true, structural: true },
+        { text: "Previous roofer saw cracked shingle above ceiling stain and assumed that was source. Reasonable guess — but wrong. I went into attic with flashlight. Water trail along rafter led from stain all the way back to cracked pipe boot.", correct: false, structural: true },
+        { text: "I replaced the pipe boot — a $15 part and about an hour of work including sealant. Total bill: $250. The cracked shingle was cosmetic, not structural, and wasn't leaking at all.", correct: true, structural: true },
+        { text: "My experience in roofing has taught me that it's always important to trace the source of a leak before starting any repair work.", correct: true, structural: false },
+      ],
+      takeaways: [
+        { text: "Water travels before it drips. The stain on the ceiling is where the water ended up, not where it got in. Always trace it back.", correct: true, structural: true },
+        { text: "Water travels before it drips. The stain on ceiling is where water ended up, not where it has got in.", correct: false, structural: true },
+        { text: "The homeowner was relieved to save money and the leak has been fixed.", correct: true, structural: false },
+        { text: "Fixing the symptom instead of the source means you'll be back in six months doing the same job again. An hour in the attic prevents that.", correct: true, structural: true },
+      ],
+    },
+  },
+  {
+    id: "landscaper",
+    title: "The Dead Lawn",
+    character: "You are a landscaper",
+    prompt: "A homeowner's front lawn was dying in patches despite regular watering. A lawn care company had sold them $800 worth of fertilizer treatments that didn't help. You checked the sprinkler system and found three heads weren't rotating properly — they were watering the same strip of grass while leaving gaps everywhere else. Adjusted and replaced two heads for $120.",
+    warmup: {
+      hooks: [
+        { text: "A homeowner spent $800 on fertilizer trying to save their dying lawn. The problem wasn't the soil — it was three broken sprinkler heads.", correct: true, structural: true },
+        { text: "I have been working in landscaping for ten years and lawn problems are something I deal with every day.", correct: true, structural: false },
+        { text: "A homeowner has spent $800 on fertilizer trying to save their dying lawn.", correct: false, structural: true },
+        { text: "There are many reasons why a lawn might develop dead patches and it's important to investigate properly.", correct: true, structural: false },
+      ],
+      stories: [
+        { text: "The dead patches were in a clear pattern — strips of brown between strips of green. That's not a soil problem or a disease. That's a coverage problem. I turned on the sprinkler system and watched it run. Three heads on the west side were stuck — spraying the same 4-foot strip instead of rotating across the full zone.", correct: true, structural: true },
+        { text: "Dead patches were in clear pattern — strips of brown between strips of green. That's not soil problem or disease. That's coverage problem. I turned on sprinkler system and watched it run.", correct: false, structural: true },
+        { text: "Replaced two heads, adjusted the third. Ran the system again — full, even coverage. Within three weeks, the brown patches were filling back in. Total cost: $120 in parts and labor.", correct: true, structural: true },
+        { text: "As a landscaping professional, I always check the irrigation system first because water distribution is the most common cause of uneven lawn growth.", correct: true, structural: false },
+      ],
+      takeaways: [
+        { text: "Before treating the grass, check the water. Dead patches in a pattern almost always mean a sprinkler issue, not a soil issue.", correct: true, structural: true },
+        { text: "Before treating grass, check water. Dead patches in pattern almost always mean sprinkler issue, not soil issue.", correct: false, structural: true },
+        { text: "The lawn is looking much better now and the homeowner is satisfied.", correct: true, structural: false },
+        { text: "$800 in fertilizer couldn't fix what $120 in sprinkler repairs did. The grass wasn't sick — it was thirsty.", correct: true, structural: true },
+      ],
+    },
+  },
+];
+
+// Grammar constraints for dice rolls
+const GRAMMAR_CONSTRAINTS = [
+  { id: "present_perfect", label: "Use present perfect at least once", check: "present perfect" },
+  { id: "past_perfect", label: "Use past perfect at least once", check: "past perfect" },
+  { id: "past_continuous", label: "Use past continuous at least once", check: "past continuous" },
+  { id: "conditional", label: "Use a conditional (if/would) at least once", check: "conditional sentence" },
+  { id: "dependent_clause", label: "Use a dependent clause (although, because, unless, while, before, after)", check: "dependent clause" },
+  { id: "passive", label: "Use passive voice at least once", check: "passive voice" },
+];
+
+const BONUS_CONSTRAINTS = [
+  { id: "rhetorical_q", label: "Include a rhetorical question" },
+  { id: "short_hook", label: "Hook must be under 12 words" },
+  { id: "phrasal_verb", label: "Use a phrasal verb (figure out, come across, wind up, etc.)" },
+  { id: "numbers", label: "Include at least one specific number or statistic" },
+  { id: "contrast", label: "Use a contrast (but, however, on the other hand)" },
+  { id: "direct_speech", label: "Include a direct quote from someone" },
+];
+
+const STRUCTURE_LABELS = { hook: "HOOK", story: "STORY", takeaway: "TAKEAWAY" };
+
+// ============================================================
+// MAIN COMPONENT
+// ============================================================
+function StoryWriter() {
+  const [screen, setScreen] = useState("title"); // title, intro, warmup, structured, freewrite, results
+  const [introPage, setIntroPage] = useState(0);
+  const [scenarios, setScenarios] = useState([]);
+  const [scenIdx, setScenIdx] = useState(0);
+  const [phase, setPhase] = useState("hook"); // hook, story, takeaway, review
+  const [warmupSelections, setWarmupSelections] = useState({ hook: null, story: null, takeaway: null });
+  const [showWarmupResult, setShowWarmupResult] = useState(false);
+  const [structuredInputs, setStructuredInputs] = useState({ hook: "", story: "", takeaway: "" });
+  const [structuredResults, setStructuredResults] = useState({ hook: null, story: null, takeaway: null });
+  const [structuredAttempts, setStructuredAttempts] = useState(0);
+  const [freeText, setFreeText] = useState("");
+  const [freeLabels, setFreeLabels] = useState({ hook: "", story: "", takeaway: "" });
+  const [freeLabelPhase, setFreeLabelPhase] = useState("hook");
+  const [freeResult, setFreeResult] = useState(null);
+  const [grammarDice, setGrammarDice] = useState(null);
+  const [bonusDice, setBonusDice] = useState(null);
+  const [diceRolling, setDiceRolling] = useState(false);
+  const [points, setPoints] = useState(0);
+  const [totalPoints, setTotalPoints] = useState(0);
+  const [scenarioScores, setScenarioScores] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [publishedPosts, setPublishedPosts] = useState([]);
+  const [shuffledWarmup, setShuffledWarmup] = useState([]);
+
+  const font = "'Segoe UI', 'Helvetica Neue', Helvetica, sans-serif";
+
+  const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  const startGame = () => {
+    const picked = shuffle(ALL_SCENARIOS).slice(0, 4);
+    setScenarios(picked);
+    setScenIdx(0);
+    setPoints(0);
+    setTotalPoints(0);
+    setScenarioScores([]);
+    setPublishedPosts([]);
+    setIntroPage(0);
+    setScreen("intro");
+  };
+
+  const initWarmup = (scen) => {
+    setWarmupSelections({ hook: null, story: null, takeaway: null });
+    setShowWarmupResult(false);
+    setPhase("hook");
+    setShuffledWarmup(shuffle(scen.warmup.hooks));
+  };
+
+  const initStructured = () => {
+    setStructuredInputs({ hook: "", story: "", takeaway: "" });
+    setStructuredResults({ hook: null, story: null, takeaway: null });
+    setStructuredAttempts(0);
+    setPhase("hook");
+    rollDice();
+    setScreen("structured");
+  };
+
+  const initFreewrite = () => {
+    setFreeText("");
+    setFreeLabels({ hook: "", story: "", takeaway: "" });
+    setFreeLabelPhase("hook");
+    setFreeResult(null);
+    rollDice();
+    setScreen("freewrite");
+  };
+
+  const rollDice = () => {
+    setDiceRolling(true);
+    let count = 0;
+    const interval = setInterval(() => {
+      setGrammarDice(GRAMMAR_CONSTRAINTS[Math.floor(Math.random() * GRAMMAR_CONSTRAINTS.length)]);
+      setBonusDice(BONUS_CONSTRAINTS[Math.floor(Math.random() * BONUS_CONSTRAINTS.length)]);
+      count++;
+      if (count > 10) {
+        clearInterval(interval);
+        setGrammarDice(GRAMMAR_CONSTRAINTS[Math.floor(Math.random() * GRAMMAR_CONSTRAINTS.length)]);
+        setBonusDice(BONUS_CONSTRAINTS[Math.floor(Math.random() * BONUS_CONSTRAINTS.length)]);
+        setDiceRolling(false);
+      }
+    }, 80);
+  };
+
+  const selectWarmup = (part, option) => {
+    if (warmupSelections[part] !== null) return;
+    setWarmupSelections(prev => ({ ...prev, [part]: option }));
+  };
+
+  const advanceWarmup = () => {
+    const scen = scenarios[scenIdx];
+    if (phase === "hook") { setPhase("story"); setShuffledWarmup(shuffle(scen.warmup.stories)); }
+    else if (phase === "story") { setPhase("takeaway"); setShuffledWarmup(shuffle(scen.warmup.takeaways)); }
+    else if (phase === "takeaway") {
+      setShowWarmupResult(true);
+      // Score warmup
+      const scen = scenarios[scenIdx];
+      let warmupPts = 0;
+      ["hook", "story", "takeaway"].forEach(p => {
+        const sel = warmupSelections[p];
+        if (sel && sel.correct && sel.structural) warmupPts += 30;
+        else if (sel && sel.correct) warmupPts += 10;
+        else if (sel && sel.structural) warmupPts += 10;
+      });
+      setPoints(prev => prev + warmupPts);
+    }
+  };
+
+  const checkStructuredPart = async (part) => {
+    const text = structuredInputs[part];
+    if (!text.trim() || loading) return;
+    setLoading(true);
+
+    const scen = scenarios[scenIdx];
+    const grammarReq = grammarDice ? grammarDice.check : "";
+    const structureDesc = part === "hook" ? "a hook — one attention-grabbing opening sentence" : part === "story" ? "the story section — describing what happened with specific details, using problem-solution structure" : "a takeaway — a lesson learned or insight, 1-2 sentences";
+
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 300,
+          messages: [{ role: "user", content: `You are checking an ESL student's writing. They are writing a short story about: "${scen.prompt}"
+
+This section should be: ${structureDesc}
+
+They wrote: "${text}"
+
+${grammarReq ? `Grammar requirement: The student must use ${grammarReq} at least once in this section.` : ""}
+
+Check ONLY these things:
+1. Are there grammar errors? (articles, verb tenses, subject-verb agreement, prepositions)
+2. Does this text function as ${structureDesc}?
+${grammarReq ? `3. Did they use ${grammarReq}?` : ""}
+
+Respond ONLY with this JSON, nothing else:
+{"pass": true/false, "grammar_ok": true/false, "structure_ok": true/false${grammarReq ? ', "constraint_ok": true/false' : ""}, "errors": ["list specific errors if any, empty array if none"]}` }],
+        }),
+      });
+      const data = await response.json();
+      const raw = data.content.map(i => i.text || "").join("").replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(raw);
+      setStructuredResults(prev => ({ ...prev, [part]: parsed }));
+
+      if (parsed.pass) {
+        const partPts = part === "hook" ? 20 : part === "story" ? 30 : 25;
+        setPoints(prev => prev + partPts);
+        // Auto advance after brief pause
+        setTimeout(() => {
+          if (part === "hook") setPhase("story");
+          else if (part === "story") setPhase("takeaway");
+          else setPhase("review");
+        }, 1200);
+      } else {
+        setStructuredAttempts(prev => prev + 1);
+      }
+    } catch (err) {
+      setStructuredResults(prev => ({ ...prev, [part]: { pass: true, grammar_ok: true, structure_ok: true, errors: ["Could not check — API issue. Ask your tutor to review."] } }));
+      setTimeout(() => {
+        if (part === "hook") setPhase("story");
+        else if (part === "story") setPhase("takeaway");
+        else setPhase("review");
+      }, 800);
+    }
+    setLoading(false);
+  };
+
+  const checkFreewrite = async () => {
+    if (!freeLabels.hook.trim() || !freeLabels.story.trim() || !freeLabels.takeaway.trim() || loading) return;
+    setLoading(true);
+
+    const scen = scenarios[scenIdx];
+    const grammarReq = grammarDice ? grammarDice.check : "";
+    const bonusReq = bonusDice ? bonusDice.label : "";
+    const fullText = freeLabels.hook + "\n\n" + freeLabels.story + "\n\n" + freeLabels.takeaway;
+
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 400,
+          messages: [{ role: "user", content: `You are checking an ESL student's short story. The scenario: "${scen.prompt}"
+
+The student labeled their sections as:
+HOOK: "${freeLabels.hook}"
+STORY: "${freeLabels.story}"
+TAKEAWAY: "${freeLabels.takeaway}"
+
+Check:
+1. Grammar errors (articles, tenses, agreement, prepositions)
+2. Does the HOOK work as an attention-grabbing opener?
+3. Does the STORY describe what happened with specific details?
+4. Does the TAKEAWAY provide a lesson or insight?
+5. ${grammarReq ? `Did they use ${grammarReq}?` : "No grammar constraint."}
+6. Sentence variety (do sentences vary in length and structure?)
+7. Word count of full post
+
+Respond ONLY with JSON:
+{"pass": true/false, "grammar_ok": true/false, "hook_ok": true/false, "story_ok": true/false, "takeaway_ok": true/false, "constraint_ok": ${grammarReq ? "true/false" : "true"}, "variety_score": 1-5, "word_count": number, "errors": ["specific errors"], "strengths": ["what they did well"]}` }],
+        }),
+      });
+      const data = await response.json();
+      const raw = data.content.map(i => i.text || "").join("").replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(raw);
+      setFreeResult(parsed);
+
+      let fwPts = 0;
+      if (parsed.grammar_ok) fwPts += 25;
+      if (parsed.hook_ok) fwPts += 15;
+      if (parsed.story_ok) fwPts += 20;
+      if (parsed.takeaway_ok) fwPts += 15;
+      if (parsed.constraint_ok) fwPts += 15;
+      if (parsed.variety_score >= 4) fwPts += 10;
+      setPoints(prev => prev + fwPts);
+
+      // Add to published posts
+      setPublishedPosts(prev => [...prev, { scenario: scen.title, text: freeLabels.hook + "\n\n" + freeLabels.story + "\n\n" + freeLabels.takeaway, score: fwPts }]);
+    } catch (err) {
+      setFreeResult({ pass: true, grammar_ok: true, hook_ok: true, story_ok: true, takeaway_ok: true, constraint_ok: true, variety_score: 3, word_count: 0, errors: ["API issue — ask your tutor to review"], strengths: [] });
+    }
+    setLoading(false);
+  };
+
+  const nextScenario = () => {
+    setScenarioScores(prev => [...prev, { title: scenarios[scenIdx].title, points }]);
+    setTotalPoints(prev => prev + points);
+    setPoints(0);
+
+    if (scenIdx + 1 < scenarios.length) {
+      const nextIdx = scenIdx + 1;
+      setScenIdx(nextIdx);
+      const nextScen = scenarios[nextIdx];
+
+      // Scenario 1 = warmup, 2-3 = structured, 4 = freewrite
+      if (nextIdx === 1 || nextIdx === 2) {
+        initStructured();
+      } else if (nextIdx === 3) {
+        initFreewrite();
+      }
+    } else {
+      setScenarioScores(prev => [...prev, { title: scenarios[scenIdx].title, points }]);
+      setScreen("results");
+    }
+  };
+
+  const finishWarmup = () => {
+    setScenarioScores(prev => [...prev, { title: scenarios[scenIdx].title, points }]);
+    setTotalPoints(prev => prev + points);
+    setPoints(0);
+    const nextIdx = 1;
+    setScenIdx(nextIdx);
+    initStructured();
+  };
+
+  const finishStructured = () => {
+    nextScenario();
+  };
+
+  const scen = scenarios[scenIdx];
+
+  // ============================================================
+  // TITLE SCREEN
+  // ============================================================
+  if (screen === "title") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(135deg, #0a192f 0%, #0f2847 50%, #1a365d 100%)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: font, color: "#e0e0e0", padding: 24, textAlign: "center" }}>
+        <div style={{ fontSize: 11, letterSpacing: 6, color: "#4a9eff", marginBottom: 10, textTransform: "uppercase" }}>ESL Writing Workshop</div>
+        <div style={{ fontSize: 32, fontWeight: 700, color: "#fff", letterSpacing: 1, marginBottom: 2 }}>STORY</div>
+        <div style={{ fontSize: 32, fontWeight: 700, color: "#0077b5", letterSpacing: 1, marginBottom: 16 }}>WRITER</div>
+        <div style={{ width: 50, height: 2, background: "#0077b5", marginBottom: 20 }} />
+        <p style={{ fontSize: 13, color: "#8899aa", maxWidth: 380, lineHeight: 1.7, margin: "0 0 24px" }}>
+          Learn to write compelling short stories using a simple structure: Hook → Story → Takeaway. Start by assembling stories from pieces, then write your own from scratch.
+        </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: 340, width: "100%", marginBottom: 24, textAlign: "left" }}>
+          <div style={{ padding: "8px 14px", background: "rgba(0,119,181,0.08)", border: "1px solid rgba(0,119,181,0.2)", borderRadius: 6, fontSize: 12, color: "#6baed6" }}>
+            <span style={{ color: "#0077b5", fontWeight: 700 }}>Round 1:</span> Assemble a story from options (warmup)
+          </div>
+          <div style={{ padding: "8px 14px", background: "rgba(0,119,181,0.06)", border: "1px solid rgba(0,119,181,0.15)", borderRadius: 6, fontSize: 12, color: "#6baed6" }}>
+            <span style={{ color: "#0077b5", fontWeight: 700 }}>Rounds 2-3:</span> Write each section with grammar targets (guided)
+          </div>
+          <div style={{ padding: "8px 14px", background: "rgba(0,119,181,0.04)", border: "1px solid rgba(0,119,181,0.1)", borderRadius: 6, fontSize: 12, color: "#6baed6" }}>
+            <span style={{ color: "#0077b5", fontWeight: 700 }}>Round 4:</span> Free write a complete story (boss level)
+          </div>
+        </div>
+        <button onClick={startGame} style={{ padding: "14px 36px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 6, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 1 }}>
+          START WORKSHOP
+        </button>
+      </div>
+    );
+  }
+
+  // ============================================================
+  // LESSON INTRO
+  // ============================================================
+  const INTRO_PAGES = [
+    {
+      title: "Short Professional Writing",
+      content: `Today we're practicing writing short pieces about work situations. The format is simple:
+
+HOOK — One specific sentence that tells the reader what this is about. Not vague, not dramatic. Just a clear, concrete opening.
+✅ "A client called saying their AC wasn't cooling. Three other companies quoted $4,000."
+🚫 "I want to share an incredible experience that changed how I think about my career."
+
+STORY — What happened. Specific details: numbers, what you did, what the result was. Keep it factual.
+✅ "I checked the refrigerant levels — low by 2 pounds. Recharged it for $150. Unit's been running fine for six months."
+🚫 "It was a really challenging situation but I worked hard and found a creative solution."
+
+TAKEAWAY — One sentence. What's the point? What did this show?
+✅ "Sometimes the cheapest fix is the right one. Check the simple stuff first."
+🚫 "This experience taught me that anything is possible if you believe in yourself."
+
+The rule: SPECIFIC beats VAGUE. Real details beat feelings. That's it. Let's practice.`
+    },
+  ]
+  if (screen === "intro") {
+    const page = INTRO_PAGES[introPage];
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a192f 0%, #112240 100%)", display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}>
+        <div style={{ padding: "10px 14px", borderBottom: "1px solid rgba(0,119,181,0.2)", background: "rgba(0,0,0,0.3)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontSize: 12, color: "#0077b5", fontWeight: 700 }}>STORY WRITER</span>
+          <span style={{ fontSize: 11, color: "#555" }}>{introPage + 1} / {INTRO_PAGES.length}</span>
+        </div>
+        <div style={{ flex: 1, padding: "16px 20px", overflow: "auto" }}>
+          <h2 style={{ fontSize: 18, color: "#fff", margin: "0 0 14px", letterSpacing: 0.5 }}>{page.title}</h2>
+          <div style={{ maxWidth: 520, whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.8, color: "#b0c4de" }}>
+            {page.content}
+          </div>
+        </div>
+        <div style={{ padding: "12px 14px", borderTop: "1px solid rgba(0,119,181,0.15)", display: "flex", justifyContent: "space-between", flexShrink: 0 }}>
+          {introPage > 0 ? (
+            <button onClick={() => setIntroPage(p => p - 1)} style={{ padding: "9px 18px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 5, color: "#8899aa", fontSize: 12, cursor: "pointer", fontFamily: font }}>← BACK</button>
+          ) : <div />}
+          <button onClick={() => {
+            if (introPage + 1 < INTRO_PAGES.length) setIntroPage(p => p + 1);
+            else { initWarmup(scenarios[0]); setScreen("warmup"); }
+          }} style={{ padding: "9px 22px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: font, letterSpacing: 1 }}>
+            {introPage + 1 < INTRO_PAGES.length ? "NEXT →" : "START ROUND 1 →"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================
+  // WARMUP — Assemble from choices
+  // ============================================================
+  if (screen === "warmup" && scen) {
+    const parts = ["hook", "story", "takeaway"];
+    const phaseKey = phase === "hook" ? "hooks" : phase === "story" ? "stories" : "takeaways";
+    const currentOptions = shuffledWarmup;
+    const sel = warmupSelections[phase];
+
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a192f 0%, #112240 100%)", display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(0,0,0,0.3)", borderBottom: "1px solid rgba(0,119,181,0.2)" }}>
+          <div>
+            <span style={{ fontSize: 11, color: "#0077b5", fontWeight: 700 }}>ROUND 1: ASSEMBLE</span>
+            <span style={{ fontSize: 11, color: "#445", marginLeft: 10 }}>{scen.title}</span>
+          </div>
+          <span style={{ fontSize: 13, color: "#ffd700", fontWeight: 700 }}>{points} pts</span>
+        </div>
+
+        {/* Scenario prompt */}
+        <div style={{ padding: "10px 14px", background: "rgba(0,119,181,0.06)", borderBottom: "1px solid rgba(0,119,181,0.1)" }}>
+          <div style={{ fontSize: 11, color: "#0077b5", fontWeight: 700, letterSpacing: 1, marginBottom: 4 }}>SCENARIO</div>
+          <div style={{ fontSize: 12, color: "#8899aa", lineHeight: 1.5 }}><strong style={{ color: "#b0c4de" }}>{scen.character}.</strong> {scen.prompt}</div>
+        </div>
+
+        {/* Already selected parts */}
+        {parts.map(p => {
+          if (!warmupSelections[p]) return null;
+          const isCurrentPhase = p === phase;
+          return (
+            <div key={p} style={{ padding: "6px 14px", background: warmupSelections[p].correct && warmupSelections[p].structural ? "rgba(76,175,80,0.06)" : "rgba(255,152,0,0.06)", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <span style={{ fontSize: 10, color: "#0077b5", fontWeight: 700, letterSpacing: 1 }}>{STRUCTURE_LABELS[p]}: </span>
+              <span style={{ fontSize: 12, color: "#b0c4de" }}>{warmupSelections[p].text}</span>
+            </div>
+          );
+        })}
+
+        {/* Current selection phase */}
+        {!showWarmupResult && (
+          <div style={{ flex: 1, padding: "10px 14px" }}>
+            <div style={{ fontSize: 11, color: "#ffd700", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>
+              SELECT THE BEST {STRUCTURE_LABELS[phase]}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {currentOptions.map((opt, i) => {
+                const isSel = sel === opt;
+                return (
+                  <button key={i} onClick={() => { selectWarmup(phase, opt); setTimeout(advanceWarmup, 800); }} disabled={sel !== null} style={{
+                    padding: "9px 12px", borderRadius: 5, fontSize: 13, fontFamily: font, cursor: sel ? "default" : "pointer", textAlign: "left", lineHeight: 1.4,
+                    background: isSel ? (opt.correct && opt.structural ? "rgba(76,175,80,0.15)" : "rgba(255,152,0,0.15)") : "rgba(255,255,255,0.04)",
+                    border: isSel ? `1px solid ${opt.correct && opt.structural ? "#4caf50" : "#ff9800"}` : "1px solid rgba(255,255,255,0.08)",
+                    color: "#d0d8e0",
+                  }}>{opt.text}</button>
+                );
+              })}
+            </div>
+            {sel && (
+              <div style={{ marginTop: 6, fontSize: 12, color: sel.correct && sel.structural ? "#4caf50" : "#ff9800", fontWeight: 700 }}>
+                {sel.correct && sel.structural ? "✓ Great choice — correct grammar and strong structure!" :
+                 sel.correct && !sel.structural ? "Grammar is fine, but this doesn't fit the structure well. +10" :
+                 !sel.correct && sel.structural ? "Good structure choice, but there are grammar errors. +10" :
+                 "This has grammar errors and doesn't fit the structure. +0"}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Warmup result */}
+        {showWarmupResult && (
+          <div style={{ flex: 1, padding: "14px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ fontSize: 11, color: "#0077b5", letterSpacing: 2, marginBottom: 8, textTransform: "uppercase" }}>Assembled Post</div>
+            <div style={{ maxWidth: 480, width: "100%", padding: 16, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,119,181,0.15)", borderRadius: 8, marginBottom: 16 }}>
+              {parts.map(p => warmupSelections[p] && (
+                <div key={p} style={{ marginBottom: p !== "takeaway" ? 10 : 0 }}>
+                  <div style={{ fontSize: 13, color: "#c8d6e0", lineHeight: 1.6 }}>{warmupSelections[p].text}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 14, color: "#ffd700", fontWeight: 700, marginBottom: 12 }}>Warmup Score: {points}</div>
+            <button onClick={finishWarmup} style={{ padding: "12px 28px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font }}>
+              NEXT: GUIDED WRITING →
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================
+  // STRUCTURED — Write each part with grammar constraint
+  // ============================================================
+  if (screen === "structured" && scen) {
+    const result = structuredResults[phase];
+    const passed = result && result.pass;
+
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a192f 0%, #112240 100%)", display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(0,0,0,0.3)", borderBottom: "1px solid rgba(0,119,181,0.2)" }}>
+          <div>
+            <span style={{ fontSize: 11, color: "#0077b5", fontWeight: 700 }}>ROUND {scenIdx + 1}: GUIDED WRITE</span>
+            <span style={{ fontSize: 11, color: "#445", marginLeft: 10 }}>{scen.title}</span>
+          </div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <span style={{ fontSize: 11, color: structuredAttempts >= 2 ? "#f44336" : "#888" }}>♥ {3 - structuredAttempts}</span>
+            <span style={{ fontSize: 13, color: "#ffd700", fontWeight: 700 }}>{points} pts</span>
+          </div>
+        </div>
+
+        <div style={{ padding: "8px 14px", background: "rgba(0,119,181,0.06)", borderBottom: "1px solid rgba(0,119,181,0.1)" }}>
+          <div style={{ fontSize: 12, color: "#8899aa", lineHeight: 1.5 }}><strong style={{ color: "#b0c4de" }}>{scen.character}.</strong> {scen.prompt}</div>
+        </div>
+
+        {/* Dice results */}
+        {grammarDice && !diceRolling && (
+          <div style={{ padding: "6px 14px", display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 11, padding: "3px 8px", background: "rgba(255,215,0,0.1)", border: "1px solid rgba(255,215,0,0.2)", borderRadius: 4, color: "#ffd700" }}>🎲 {grammarDice.label}</span>
+            {bonusDice && <span style={{ fontSize: 11, padding: "3px 8px", background: "rgba(0,255,136,0.08)", border: "1px solid rgba(0,255,136,0.15)", borderRadius: 4, color: "#00ff88" }}>⭐ {bonusDice.label}</span>}
+          </div>
+        )}
+
+        {/* Previously completed parts */}
+        {["hook", "story", "takeaway"].map(p => {
+          if (!structuredResults[p] || !structuredResults[p].pass || p === phase) return null;
+          return (
+            <div key={p} style={{ padding: "6px 14px", background: "rgba(76,175,80,0.05)", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <span style={{ fontSize: 10, color: "#4caf50", fontWeight: 700, letterSpacing: 1 }}>{STRUCTURE_LABELS[p]} ✓: </span>
+              <span style={{ fontSize: 12, color: "#b0c4de" }}>{structuredInputs[p]}</span>
+            </div>
+          );
+        })}
+
+        {/* Current writing phase */}
+        {phase !== "review" && (
+          <div style={{ flex: 1, padding: "10px 14px", display: "flex", flexDirection: "column" }}>
+            <div style={{ fontSize: 11, color: "#ffd700", fontWeight: 700, letterSpacing: 1, marginBottom: 6 }}>
+              WRITE THE {STRUCTURE_LABELS[phase]}
+              {phase === "hook" && <span style={{ color: "#888", fontWeight: 400 }}> — one attention-grabbing sentence</span>}
+              {phase === "story" && <span style={{ color: "#888", fontWeight: 400 }}> — what happened, with specific details</span>}
+              {phase === "takeaway" && <span style={{ color: "#888", fontWeight: 400 }}> — the lesson or insight</span>}
+            </div>
+            <textarea
+              value={structuredInputs[phase]}
+              onChange={e => setStructuredInputs(prev => ({ ...prev, [phase]: e.target.value }))}
+              disabled={passed || loading}
+              placeholder={phase === "hook" ? "Write your hook..." : phase === "story" ? "Tell the story..." : "What's the takeaway?"}
+              style={{ width: "100%", minHeight: phase === "story" ? 90 : 50, padding: 10, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 6, color: "#e0e0e0", fontSize: 13, fontFamily: font, resize: "vertical", lineHeight: 1.5, boxSizing: "border-box" }}
+            />
+
+            {/* Result feedback */}
+            {result && !result.pass && (
+              <div style={{ marginTop: 6, padding: 8, background: "rgba(244,67,54,0.08)", border: "1px solid rgba(244,67,54,0.2)", borderRadius: 5 }}>
+                <div style={{ fontSize: 11, color: "#f44336", fontWeight: 700, marginBottom: 3 }}>
+                  {!result.grammar_ok && "Grammar errors found. "}
+                  {!result.structure_ok && "Doesn't fit as a " + phase + ". "}
+                  {result.constraint_ok === false && "Missing required grammar. "}
+                  Try again! ({3 - structuredAttempts} attempts left)
+                </div>
+                {result.errors && result.errors.length > 0 && (
+                  <div style={{ fontSize: 11, color: "#aaa", marginTop: 2 }}>{result.errors.join(". ")}</div>
+                )}
+              </div>
+            )}
+            {passed && (
+              <div style={{ marginTop: 6, fontSize: 13, color: "#4caf50", fontWeight: 700 }}>✓ Passed!</div>
+            )}
+
+            {!passed && (
+              <button onClick={() => checkStructuredPart(phase)} disabled={loading || !structuredInputs[phase].trim()} style={{ marginTop: 8, padding: "9px 20px", background: loading ? "#333" : "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 12, fontWeight: 700, cursor: loading ? "default" : "pointer", fontFamily: font, alignSelf: "flex-start" }}>
+                {loading ? "CHECKING..." : "SUBMIT"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Review assembled post */}
+        {phase === "review" && (
+          <div style={{ flex: 1, padding: 14, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ fontSize: 11, color: "#0077b5", letterSpacing: 2, marginBottom: 8, textTransform: "uppercase" }}>Your Post</div>
+            <div style={{ maxWidth: 480, width: "100%", padding: 14, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,119,181,0.15)", borderRadius: 8, marginBottom: 12 }}>
+              {["hook", "story", "takeaway"].map(p => (
+                <div key={p} style={{ marginBottom: p !== "takeaway" ? 8 : 0, fontSize: 13, color: "#c8d6e0", lineHeight: 1.6 }}>{structuredInputs[p]}</div>
+              ))}
+            </div>
+            <div style={{ fontSize: 14, color: "#ffd700", fontWeight: 700, marginBottom: 12 }}>Round Score: {points}</div>
+            <button onClick={finishStructured} style={{ padding: "12px 28px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font }}>
+              {scenIdx + 1 < scenarios.length - 1 ? "NEXT ROUND →" : "FINAL ROUND: FREE WRITE →"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================
+  // FREEWRITE — Full post, label each section
+  // ============================================================
+  if (screen === "freewrite" && scen) {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a192f 0%, #112240 100%)", display: "flex", flexDirection: "column", fontFamily: font, color: "#e0e0e0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(0,0,0,0.3)", borderBottom: "1px solid rgba(0,119,181,0.2)" }}>
+          <div>
+            <span style={{ fontSize: 11, color: "#ff9800", fontWeight: 700 }}>FINAL ROUND: FREE WRITE</span>
+            <span style={{ fontSize: 11, color: "#445", marginLeft: 10 }}>{scen.title}</span>
+          </div>
+          <span style={{ fontSize: 13, color: "#ffd700", fontWeight: 700 }}>{points} pts</span>
+        </div>
+
+        <div style={{ padding: "8px 14px", background: "rgba(0,119,181,0.06)", borderBottom: "1px solid rgba(0,119,181,0.1)" }}>
+          <div style={{ fontSize: 12, color: "#8899aa", lineHeight: 1.5 }}><strong style={{ color: "#b0c4de" }}>{scen.character}.</strong> {scen.prompt}</div>
+        </div>
+
+        {grammarDice && !diceRolling && (
+          <div style={{ padding: "6px 14px", display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 11, padding: "3px 8px", background: "rgba(255,215,0,0.1)", border: "1px solid rgba(255,215,0,0.2)", borderRadius: 4, color: "#ffd700" }}>🎲 {grammarDice.label}</span>
+            {bonusDice && <span style={{ fontSize: 11, padding: "3px 8px", background: "rgba(0,255,136,0.08)", border: "1px solid rgba(0,255,136,0.15)", borderRadius: 4, color: "#00ff88" }}>⭐ {bonusDice.label}</span>}
+          </div>
+        )}
+
+        <div style={{ flex: 1, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+          {/* Three labeled text areas */}
+          {["hook", "story", "takeaway"].map(p => (
+            <div key={p}>
+              <div style={{ fontSize: 10, color: "#0077b5", fontWeight: 700, letterSpacing: 1, marginBottom: 3 }}>{STRUCTURE_LABELS[p]}</div>
+              <textarea
+                value={freeLabels[p]}
+                onChange={e => setFreeLabels(prev => ({ ...prev, [p]: e.target.value }))}
+                disabled={freeResult !== null || loading}
+                placeholder={p === "hook" ? "Your opening hook..." : p === "story" ? "The story with details..." : "The takeaway or lesson..."}
+                style={{ width: "100%", minHeight: p === "story" ? 80 : 40, padding: 8, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 5, color: "#e0e0e0", fontSize: 13, fontFamily: font, resize: "vertical", lineHeight: 1.5, boxSizing: "border-box" }}
+              />
+            </div>
+          ))}
+
+          {/* Submit or result */}
+          {!freeResult && (
+            <button onClick={checkFreewrite} disabled={loading || !freeLabels.hook.trim() || !freeLabels.story.trim() || !freeLabels.takeaway.trim()} style={{ padding: "10px 24px", background: loading ? "#333" : "#ff9800", color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: loading ? "default" : "pointer", fontFamily: font, alignSelf: "flex-start" }}>
+              {loading ? "GRADING..." : "📤 SUBMIT STORY"}
+            </button>
+          )}
+
+          {freeResult && (
+            <div style={{ padding: 10, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,119,181,0.15)", borderRadius: 6 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                <span style={{ fontSize: 11, color: freeResult.grammar_ok ? "#4caf50" : "#f44336" }}>{freeResult.grammar_ok ? "✓" : "✗"} Grammar</span>
+                <span style={{ fontSize: 11, color: freeResult.hook_ok ? "#4caf50" : "#f44336" }}>{freeResult.hook_ok ? "✓" : "✗"} Hook</span>
+                <span style={{ fontSize: 11, color: freeResult.story_ok ? "#4caf50" : "#f44336" }}>{freeResult.story_ok ? "✓" : "✗"} Story</span>
+                <span style={{ fontSize: 11, color: freeResult.takeaway_ok ? "#4caf50" : "#f44336" }}>{freeResult.takeaway_ok ? "✓" : "✗"} Takeaway</span>
+                <span style={{ fontSize: 11, color: freeResult.constraint_ok ? "#4caf50" : "#f44336" }}>{freeResult.constraint_ok ? "✓" : "✗"} Grammar target</span>
+                <span style={{ fontSize: 11, color: "#888" }}>📊 Variety: {freeResult.variety_score}/5</span>
+                <span style={{ fontSize: 11, color: "#888" }}>📝 {freeResult.word_count} words</span>
+              </div>
+              {freeResult.errors && freeResult.errors.length > 0 && (
+                <div style={{ fontSize: 11, color: "#f44336", marginBottom: 4 }}>Errors: {freeResult.errors.join(". ")}</div>
+              )}
+              {freeResult.strengths && freeResult.strengths.length > 0 && (
+                <div style={{ fontSize: 11, color: "#4caf50" }}>Strengths: {freeResult.strengths.join(". ")}</div>
+              )}
+              <button onClick={() => { setScenarioScores(prev => [...prev, { title: scen.title, points }]); setTotalPoints(prev => prev + points); setScreen("results"); }} style={{ marginTop: 8, padding: "10px 24px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font }}>
+                VIEW RESULTS →
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================
+  // RESULTS
+  // ============================================================
+  if (screen === "results") {
+    const allPts = scenarioScores.reduce((a, b) => a + b.points, 0);
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a192f 0%, #112240 100%)", display: "flex", flexDirection: "column", alignItems: "center", fontFamily: font, color: "#e0e0e0", padding: 24 }}>
+        <div style={{ fontSize: 11, letterSpacing: 6, color: "#4a9eff", marginBottom: 10, textTransform: "uppercase" }}>Workshop Complete</div>
+        <div style={{ fontSize: 28, fontWeight: 700, color: "#fff", marginBottom: 16 }}>YOUR STORIES</div>
+        <div style={{ width: 50, height: 2, background: "#0077b5", marginBottom: 20 }} />
+
+        <div style={{ padding: 20, background: "rgba(255,255,255,0.03)", borderRadius: 8, marginBottom: 20, textAlign: "center" }}>
+          <div style={{ fontSize: 36, color: "#ffd700", fontWeight: 700 }}>{allPts}</div>
+          <div style={{ fontSize: 10, color: "#666", letterSpacing: 2 }}>TOTAL POINTS</div>
+        </div>
+
+        <div style={{ maxWidth: 440, width: "100%", marginBottom: 20 }}>
+          {scenarioScores.map((sc, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+              <div>
+                <span style={{ fontSize: 11, color: "#0077b5", fontWeight: 700 }}>{i === 0 ? "WARMUP" : i < 3 ? `GUIDED ${i}` : "FREE WRITE"}</span>
+                <span style={{ fontSize: 12, color: "#8899aa", marginLeft: 8 }}>{sc.title}</span>
+              </div>
+              <span style={{ fontSize: 13, color: "#ffd700", fontWeight: 700 }}>{sc.points}</span>
+            </div>
+          ))}
+        </div>
+
+        {publishedPosts.length > 0 && (
+          <div style={{ maxWidth: 480, width: "100%", marginBottom: 20 }}>
+            <div style={{ fontSize: 11, color: "#0077b5", letterSpacing: 2, marginBottom: 10, textTransform: "uppercase", fontWeight: 700 }}>Completed Stories</div>
+            {publishedPosts.map((post, i) => (
+              <div key={i} style={{ padding: 12, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,119,181,0.15)", borderRadius: 8, marginBottom: 8 }}>
+                <div style={{ fontSize: 11, color: "#0077b5", marginBottom: 4 }}>{post.scenario}</div>
+                <div style={{ fontSize: 12, color: "#b0c4de", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{post.text}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <button onClick={() => setScreen("title")} style={{ padding: "12px 28px", background: "#0077b5", color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: font }}>
+          PLAY AGAIN
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(StoryWriter));
+</script>
+</body>
+</html>
