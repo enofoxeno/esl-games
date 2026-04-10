@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESL RPG - The Frozen Wastes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0a0a; min-height: 100vh; }
+#root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-type="module">
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+
+// ============================================================
+// QUESTION BANK
+// ============================================================
+const VOCAB_WORDS = [
+  { term: "Carry on", def: "to continue doing something", example: "Let's carry on with the meeting.", difficulty: 1 },
+  { term: "Figure out", def: "to understand or solve something", example: "I need to figure out this problem.", difficulty: 1 },
+  { term: "Point out", def: "to direct attention to something", example: "She pointed out the mistake in the report.", difficulty: 1 },
+  { term: "Bring up", def: "to mention a topic", example: "He brought up an interesting point during the discussion.", difficulty: 1 },
+  { term: "Come across", def: "to find or meet unexpectedly", example: "I came across an old photo while cleaning.", difficulty: 1 },
+  { term: "Get over", def: "to recover from something", example: "It took her weeks to get over the flu.", difficulty: 1 },
+  { term: "Set up", def: "to arrange or establish something", example: "We need to set up a meeting for next week.", difficulty: 2 },
+  { term: "Run into", def: "to meet someone unexpectedly", example: "I ran into my old teacher at the store.", difficulty: 1 },
+  { term: "Work out", def: "to find a solution", example: "We need to work out a plan before Friday.", difficulty: 2 },
+  { term: "Cut down on", def: "to reduce the amount of something", example: "He's trying to cut down on sugar.", difficulty: 2 },
+  { term: "Back down", def: "to stop demanding something; to withdraw", example: "She refused to back down during the negotiation.", difficulty: 2 },
+  { term: "Brush up on", def: "to review or improve a skill", example: "I need to brush up on my Spanish before the trip.", difficulty: 2 },
+  { term: "Come up with", def: "to think of an idea or plan", example: "She came up with a brilliant solution.", difficulty: 2 },
+  { term: "Fall through", def: "to fail to happen", example: "The deal fell through at the last minute.", difficulty: 2 },
+  { term: "Get away with", def: "to avoid punishment for something", example: "He got away with not doing his homework.", difficulty: 2 },
+  { term: "Go over", def: "to review or examine", example: "Let's go over the notes before the test.", difficulty: 2 },
+  { term: "Lay off", def: "to stop doing something annoying; to fire workers", example: "The company had to lay off 50 employees.", difficulty: 3 },
+  { term: "Look into", def: "to investigate or examine", example: "The police are looking into the incident.", difficulty: 2 },
+  { term: "Put up with", def: "to tolerate something unpleasant", example: "I can't put up with this noise anymore.", difficulty: 3 },
+  { term: "Take up", def: "to start a new hobby or activity", example: "She took up diving last summer.", difficulty: 2 },
+  { term: "Turn down", def: "to reject or refuse", example: "He turned down the job offer.", difficulty: 2 },
+  { term: "Wind up", def: "to end up in a situation (often unexpectedly)", example: "We wound up staying until midnight.", difficulty: 3 },
+  { term: "Zero in on", def: "to focus closely on something", example: "The detective zeroed in on the main suspect.", difficulty: 3 },
+  { term: "Carry out", def: "to complete or perform a task", example: "The team carried out the experiment successfully.", difficulty: 2 },
+  { term: "Break down", def: "to stop functioning; to analyze into parts", example: "Let's break down the problem step by step.", difficulty: 2 },
+];
+
+const VOCAB_NOUNS = [
+  { term: "Agenda", def: "a list of topics to discuss in a meeting", example: "Let's move to the next item on the agenda.", articles: "the/an", difficulty: 1 },
+  { term: "Resource", def: "something that can be used for support or help", example: "We need more resources to complete the project.", articles: "a/the/Ø", difficulty: 2 },
+  { term: "Procedure", def: "a series of actions or steps followed to complete a task", example: "Please follow the proper procedure when handling complaints.", articles: "a/the", difficulty: 2 },
+  { term: "Initiative", def: "a new plan or action, often to improve something", example: "The company launched an environmental initiative last year.", articles: "an/the", difficulty: 2 },
+  { term: "Trend", def: "a general direction in which something is developing", example: "There's a trend toward flexible working hours.", articles: "a/the", difficulty: 1 },
+  { term: "Factor", def: "one of the elements that influence a result", example: "Stress is a major factor in heart disease.", articles: "a/the", difficulty: 2 },
+  { term: "Assumption", def: "a belief accepted as true without proof", example: "We made an incorrect assumption about the data.", articles: "an/the", difficulty: 3 },
+  { term: "Capacity", def: "the ability to do or contain something", example: "She has the capacity to lead a team.", articles: "a/the/Ø", difficulty: 3 },
+];
+
+const EXTRA_VOCAB = [
+  { term: "Struggle", def: "to try very hard to do something difficult", example: "She struggled to lift the heavy box.", difficulty: 1 },
+  { term: "Encounter", def: "to meet or experience something, often unexpectedly", example: "We encountered a problem during the trip.", difficulty: 1 },
+  { term: "Broad", def: "wide; covering a large area or range", example: "The road is very broad.", difficulty: 1 },
+  { term: "Glow", def: "a soft, steady light", example: "The candles made the room glow.", difficulty: 1 },
+  { term: "Intense", def: "very strong or extreme", example: "The heat was intense today.", difficulty: 1 },
+  { term: "Strained", def: "stretched or tense; difficult or unnatural", example: "After the argument, their conversation felt strained.", difficulty: 2 },
+  { term: "Leisure", def: "free time for relaxation", example: "She enjoys reading in her leisure time.", difficulty: 2 },
+  { term: "Enhanced", def: "improved or made better", example: "The photo was enhanced with computer software.", difficulty: 2 },
+  { term: "Classy", def: "stylish, elegant, or sophisticated", example: "She wore a classy black dress.", difficulty: 1 },
+  { term: "Acquire", def: "to gain or obtain", example: "He wants to acquire new skills at work.", difficulty: 2 },
+  { term: "Earnest", def: "serious and sincere", example: "She speaks with great earnestness about helping others.", difficulty: 3 },
+  { term: "Nurture", def: "to care for and help to grow", example: "The teacher tries to nurture her students' creativity.", difficulty: 2 },
+  { term: "Upscale", def: "high-quality, designed for wealthy people", example: "They ate at an upscale restaurant.", difficulty: 2 },
+  { term: "Malnourished", def: "not having enough healthy food", example: "The doctor treated a malnourished child.", difficulty: 2 },
+  { term: "Neon light", def: "a bright, colorful light often used in signs", example: "The bar had a neon light outside.", difficulty: 1 },
+];
+
+const ALL_VOCAB = [...VOCAB_WORDS, ...VOCAB_NOUNS, ...EXTRA_VOCAB];
+
+// Generate vocab questions from the word bank
+function generateVocabQuestion(difficulty) {
+  const pool = ALL_VOCAB.filter(w => w.difficulty <= difficulty && w.difficulty >= difficulty - 1);
+  const word = pool[Math.floor(Math.random() * pool.length)] || ALL_VOCAB[0];
+  const types = ["def_to_term", "fill_blank", "context_use"];
+  const type = types[Math.floor(Math.random() * types.length)];
+
+  if (type === "def_to_term") {
+    const wrongOptions = ALL_VOCAB.filter(w => w.term !== word.term)
+      .sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.term);
+    const options = [...wrongOptions, word.term].sort(() => Math.random() - 0.5);
+    return {
+      type: "multiple_choice",
+      prompt: `Which word or phrase means: "${word.def}"?`,
+      options,
+      answer: word.term,
+      hint: `It starts with "${word.term[0]}..." and has ${word.term.split(" ").length} word(s).`,
+      explanation: `"${word.term}" means ${word.def}. Example: ${word.example}`,
+      word: word.term,
+    };
+  } else if (type === "fill_blank") {
+    const blanked = word.example.replace(new RegExp(word.term.split(" ")[0], "i"), "______");
+    const wrongOptions = ALL_VOCAB.filter(w => w.term !== word.term)
+      .sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.term);
+    const options = [...wrongOptions, word.term].sort(() => Math.random() - 0.5);
+    return {
+      type: "multiple_choice",
+      prompt: `Fill in the blank:\n"${blanked}"`,
+      options,
+      answer: word.term,
+      hint: `This phrase means: "${word.def.slice(0, 30)}..."`,
+      explanation: `The answer is "${word.term}". ${word.example}`,
+      word: word.term,
+    };
+  } else {
+    const wrongOptions = ALL_VOCAB.filter(w => w.term !== word.term)
+      .sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.term);
+    const options = [...wrongOptions, word.term].sort(() => Math.random() - 0.5);
+    return {
+      type: "multiple_choice",
+      prompt: `Read the sentence and choose the best word/phrase:\n"${word.example.replace(new RegExp(word.term.split(" ")[0], "i"), "______")}"`,
+      options,
+      answer: word.term,
+      hint: `Think about something that means "${word.def.slice(0, 25)}..."`,
+      explanation: `"${word.term}" — ${word.def}`,
+      word: word.term,
+    };
+  }
+}
+
+// Grammar questions - Past Perfect + Articles
+const GRAMMAR_QUESTIONS = {
+  1: [ // Medium (shifted up from easy)
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the correct form:\n"By the time we arrived, the movie ____."',
+      options: ["started", "had started", "has started", "was starting"],
+      answer: "had started",
+      hint: "Think about which action happened FIRST. The movie started, THEN we arrived.",
+      explanation: "We use past perfect (had + past participle) for the action that happened FIRST before another past action.",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the correct form:\n"She ____ the book before the class began."',
+      options: ["read", "had read", "has read", "reads"],
+      answer: "had read",
+      hint: "Two things happened in the past. Which one came first?",
+      explanation: "She read the book FIRST → had read. Then the class began (past simple).",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the correct sentence:',
+      options: [
+        "I had eaten before I went to work.",
+        "I had eaten before I had went to work.",
+        "I ate before I had gone to work.",
+        "I had eat before I went to work."
+      ],
+      answer: "I had eaten before I went to work.",
+      hint: "The EARLIER action gets 'had + past participle'. The LATER action is past simple.",
+      explanation: "Eating happened first → had eaten. Going to work happened second → went (past simple).",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Which article is correct?\n"She is ____ honest person."',
+      options: ["a", "an", "the", "no article"],
+      answer: "an",
+      hint: "'Honest' starts with a vowel SOUND (the 'h' is silent).",
+      explanation: "We use 'an' before vowel sounds. 'Honest' = /ˈɒnɪst/ — silent h, starts with 'o' sound.",
+    },
+  ],
+  2: [ // Hard (shifted up from medium)
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the correct form:\n"If I ____ about the traffic, I would have left earlier."',
+      options: ["knew", "had known", "have known", "was knowing"],
+      answer: "had known",
+      hint: "This is a regret about the past. What's the structure for third conditional?",
+      explanation: "Third conditional: If + had + past participle. 'Had known' expresses an unreal past condition.",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'What is wrong with this sentence?\n"After he had finished the report, he had sent it to his manager."',
+      options: [
+        "Nothing, it's correct",
+        "The second clause should be past simple: 'he sent it'",
+        "The first clause should be past simple",
+        "'Had finished' should be 'finished'"
+      ],
+      answer: "The second clause should be past simple: 'he sent it'",
+      hint: "Only the FIRST action gets past perfect. What happened second?",
+      explanation: "He finished first (had finished ✓), then sent it second (sent — past simple). Don't use past perfect for BOTH actions.",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the correct articles:\n"____ engineer fixed ____ problem with ____ machine."',
+      options: ["An / the / the", "The / a / the", "The / the / the", "A / the / a"],
+      answer: "The / the / the",
+      hint: "Are we talking about specific things that both people know about?",
+      explanation: "When both speaker and listener know WHICH engineer, WHICH problem, and WHICH machine → use 'the' for all.",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Rewrite: "First I ate dinner. Then I watched TV."\nWhich combines them correctly with past perfect?',
+      options: [
+        "After I had eaten dinner, I watched TV.",
+        "After I ate dinner, I had watched TV.",
+        "After I had ate dinner, I watched TV.",
+        "I had watched TV after I eaten dinner."
+      ],
+      answer: "After I had eaten dinner, I watched TV.",
+      hint: "The action that happened FIRST gets 'had + past participle'.",
+      explanation: "Eating came first → had eaten. Watching TV came second → watched (past simple).",
+    },
+  ],
+  3: [ // Harder (new top tier)
+    {
+      type: "multiple_choice",
+      prompt: 'Choose the best answer:\n"By 2020, the company ____ three offices in Europe, but they ____ to expand to Asia yet."',
+      options: [
+        "had opened / hadn't managed",
+        "opened / didn't manage",
+        "had opened / didn't manage",
+        "has opened / hasn't managed"
+      ],
+      answer: "had opened / hadn't managed",
+      hint: "Both actions are viewed from the reference point of 2020 — both are 'before' that moment.",
+      explanation: "Both are past perfect because both describe the state of things UP TO the reference point (2020).",
+    },
+    {
+      type: "multiple_choice",
+      prompt: 'Which sentence uses articles correctly?',
+      options: [
+        "He should to apply for the position at university.",
+        "He should apply for the position at the university.",
+        "He should apply for position at the university.",
+        "He should to apply for a position at university."
+      ],
+      answer: "He should apply for the position at the university.",
+      hint: "Two things to check: (1) 'should' is NEVER followed by 'to'. (2) Do these nouns need 'the'?",
+      explanation: "'Should' + base verb (no 'to'!). 'The position' and 'the university' — both are specific and known.",
+    },
+    {
+      type: "multiple_choice",
+      prompt: '"She realized she ____ her wallet at the restaurant, so she went back."\n\n"He told me he ____ that movie three times already."',
+      options: [
+        "had left / had seen",
+        "left / saw",
+        "had left / saw",
+        "has left / has seen"
+      ],
+      answer: "had left / had seen",
+      hint: "In both sentences, someone is looking BACK at something that happened BEFORE another past moment.",
+      explanation: "Both use past perfect: the leaving happened before the realizing; the seeing happened before the telling.",
+    },
+  ]
+};
+
+// Sentence prompt questions (Trolls)
+const TROLL_PROMPTS = {
+  1: [
+    {
+      type: "free_text",
+      prompt: "Rewrite this as ONE correct sentence using past perfect:\n\n\"First, the diver checked his equipment. Then, he jumped into the water.\"",
+      hint: "Start with 'After' or 'Before' and remember: the FIRST action uses 'had + past participle'.",
+      sampleAnswer: "After the diver had checked his equipment, he jumped into the water.",
+      explanation: "The equipment check happened first → 'had checked'. The jump happened second → 'jumped'.",
+    },
+    {
+      type: "free_text",
+      prompt: "Write a sentence about a fishing trip using the past perfect. Your sentence must include the word 'already'.",
+      hint: "Think: something had ALREADY happened before something else on the trip.",
+      sampleAnswer: "By the time we reached the lake, the sun had already risen.",
+      explanation: "Past perfect + 'already' shows something was completed BEFORE the main past event.",
+    },
+  ],
+  2: [
+    {
+      type: "free_text",
+      prompt: "Write TWO connected sentences about a travel experience. The first sentence must use past perfect, and the second must use past simple.\n\nTopic: arriving somewhere and discovering something unexpected.",
+      hint: "Think of it as: 'I had [done X] before I [discovered Y].' What did you find when you arrived?",
+      sampleAnswer: "I had never seen such a beautiful beach before. I immediately decided to stay an extra week.",
+      explanation: "The experience (never seeing) happened across time up to that past moment → past perfect. The decision happened at that moment → past simple.",
+    },
+    {
+      type: "free_text",
+      prompt: "Combine these three events into TWO sentences using past perfect and past simple:\n\n1. The fisherman caught a huge fish.\n2. He lost his net in the water.\n3. He told everyone the story at the bar.",
+      hint: "Think about the TIME ORDER. What happened first, second, third? Use past perfect for the earliest events.",
+      sampleAnswer: "The fisherman had caught a huge fish but had lost his net in the water. He told everyone the story at the bar.",
+      explanation: "Catching and losing happened first → past perfect. Telling the story happened last → past simple.",
+    },
+  ],
+  3: [
+    {
+      type: "free_text",
+      prompt: "Write a short paragraph (3-4 sentences) about a character who is about to go on a dangerous dive. Use past perfect at least TWICE to describe their preparation, and use at least ONE article (a/an/the) correctly with each noun.\n\nInclude at least TWO of these words: intense, encounter, struggle, enhanced, acquire",
+      hint: "Start by describing what preparations HAD happened before the dive. Then describe the moment of the dive itself.",
+      sampleAnswer: "The diver had acquired enhanced equipment for the intense expedition. She had studied the maps carefully before she encountered the underwater cave. The struggle to reach the entrance was worth it — she had never seen anything like it.",
+      explanation: "Past perfect for preparations/background, past simple for the main events. Articles: 'the diver', 'the maps', 'the entrance' (specific), 'an underwater cave' (first mention).",
+    },
+  ]
+};
+
+// BOSS BATTLE
+const BOSS_QUESTION = {
+  type: "boss",
+  prompt: "THE FROST GUARDIAN demands proof of your mastery!\n\nWrite a short story (4-6 sentences) about a traveler who encounters something unexpected during a journey.\n\nYou MUST:\n✦ Use past perfect at least 3 times\n✦ Use correct articles (a/an/the) with every noun\n✦ Include at least 3 vocabulary words from your studies\n✦ Use at least 1 dependent clause (using: although, because, before, after, unless, or while)",
+  hint: "Plan your timeline first: what happened BEFORE the main event? Those get past perfect. The main events get past simple.",
+  sampleAnswer: "Although the traveler had acquired a detailed map, he encountered an intense storm near the mountain. He had never come across such broad, dark clouds before. Before the wind had even settled, he struggled to set up his tent on the strained ground. The experience was the most classy adventure he had ever taken up.",
+};
+
+// STAGE READINGS
+const STAGE_READINGS = [
+  {
+    title: "Chapter I: The Path Into the Frost",
+    text: `Olvez Raityev stood at the edge of the Frozen Wastes, his breath forming clouds in the bitter cold. His great uncle Livmi Alonikov had already fallen asleep on his feet — as usual. Little Reilyev tugged at his brother's sleeve.
+
+"Had anyone ever crossed this place before us?" Reilyev asked.
+
+Olvez looked at the ancient map. According to the old stories, a great warrior HAD explored these lands centuries ago, but he had never returned. No one had attempted the journey since.
+
+GRAMMAR NOTE — PAST PERFECT (had + past participle):
+We use past perfect when we talk about something that happened BEFORE another past event.
+
+Timeline: [had explored] ——→ [had never returned] ——→ [No one attempted since] ——→ [NOW: Olvez stands here]
+
+The KEY idea: Past perfect = the EARLIER action. Past simple = the LATER action.
+• "A warrior had explored these lands" = this happened FIRST (long ago)
+• "He had never returned" = this also happened before the present moment of the story
+• "No one attempted the journey" = this is the more recent past action
+
+Think of it as looking BACK from a moment in the past.`,
+    riddleQuestion: "In the passage, why does the narrator say 'a warrior HAD explored' instead of 'a warrior explored'?",
+    riddleOptions: [
+      "Because it happened before another past event (no one attempting the journey)",
+      "Because the warrior was important",
+      "Because it happened a long time ago",
+      "Because we don't know when it happened"
+    ],
+    riddleAnswer: "Because it happened before another past event (no one attempting the journey)",
+    riddleExplanation: "Past perfect shows the EARLIER of two past events. The exploring happened BEFORE no one attempting the journey since.",
+  },
+  {
+    title: "Chapter II: The Skeleton Fields",
+    text: `The party had walked for hours when they reached a vast field of ice and bone. Olvez noticed that someone had carved strange symbols into the frozen ground.
+
+"These marks... someone had been here before the ice came," Livmi muttered, briefly awake. He studied the symbols through his cracked spectacles.
+
+"Uncle, you said 'had been here BEFORE the ice came.' Why not just 'was here'?" asked Reilyev.
+
+Livmi yawned. "Because, child, when TWO things happened in the past, the one that happened FIRST uses 'had.' The person was here FIRST. The ice came SECOND. That's why: 'had been here before the ice came.' Now let me sleep."
+
+GRAMMAR NOTE — PAST PERFECT vs. PAST SIMPLE:
+• Someone HAD BEEN here (first action — earlier) + the ice CAME (second action — later)
+• Only the FIRST action needs past perfect!
+
+COMMON MISTAKE: Using past perfect for BOTH actions.
+✗ "Someone had been here before the ice had came."
+✓ "Someone had been here before the ice came."
+
+ARTICLE REMINDER:
+• "a vast field" — first time mentioning it (not specific yet)
+• "the frozen ground" — there's only one ground, we both know which one
+• "the symbols" — he just mentioned them, now they're specific`,
+    riddleQuestion: "Which sentence correctly uses past perfect with past simple?",
+    riddleOptions: [
+      "She had finished her work before she had left the office.",
+      "She had finished her work before she left the office.",
+      "She finished her work before she had left the office.",
+      "She had finish her work before she left the office."
+    ],
+    riddleAnswer: "She had finished her work before she left the office.",
+    riddleExplanation: "The EARLIER action (finishing work) gets past perfect. The LATER action (leaving) gets past simple. Only ONE of them should be past perfect!",
+  },
+  {
+    title: "Chapter III: The Approach to the Frost Guardian",
+    text: `By the time Olvez reached the Frost Guardian's gate, he had defeated many enemies and had learned much about the ancient tongue. Reilyev had grown braver with each battle, and even Livmi had cast a spell or two (between naps).
+
+But the Frost Guardian was different. It had existed since before THE mountains had formed. It had watched THE world change for a thousand years. It demanded not just knowledge — but proof.
+
+"You have come far," the Guardian said, its voice like cracking ice. "But I had seen many travelers before you. They had trained, they had studied. And still, they had not been ready. Show me that YOU are."
+
+GRAMMAR NOTE — MULTIPLE PAST PERFECTS:
+When listing several things that all happened before a past moment, you CAN use past perfect for all of them:
+• "He had defeated many enemies and had learned much" ✓
+• "They had trained, they had studied" ✓
+
+This works because ALL these actions happened before the same reference point (arriving at the gate / the Guardian's past experience).
+
+ARTICLE NOTE:
+• "THE mountains" / "THE world" — unique things, only one of each
+• "a spell or two" — non-specific, any spells
+• "THE Frost Guardian's gate" — specific, we know which one`,
+    riddleQuestion: "Why can the Guardian say 'I had seen many travelers' with past perfect even though it's talking about itself?",
+    riddleOptions: [
+      "Because the Guardian is speaking in the past about events BEFORE this moment — looking back",
+      "Because the Guardian is very old",
+      "Because 'seen' is an irregular verb",
+      "Because it's talking about other people"
+    ],
+    riddleAnswer: "Because the Guardian is speaking in the past about events BEFORE this moment — looking back",
+    riddleExplanation: "Past perfect works from ANY past reference point. The Guardian is speaking in the past, looking back at events that happened even earlier. Same rule: earlier event = past perfect.",
+  },
+];
+
+// ============================================================
+// GAME CONSTANTS
+// ============================================================
+const TILE_SIZE = 48;
+const MAP_W = 14;
+const MAP_H = 10;
+
+const ENEMY_TYPES = {
+  skeleton: { name: "Skeleton", color: "#d4d4d4", symbol: "💀", qType: "grammar" },
+  zombie: { name: "Zombie", color: "#6b8e5a", symbol: "🧟", qType: "vocab" },
+  troll: { name: "Troll", color: "#8b6914", symbol: "🧌", qType: "sentence" },
+  boss: { name: "Frost Guardian", color: "#4fc3f7", symbol: "🏔️", qType: "boss" },
+};
+
+const STAGES = [
+  {
+    name: "The Path Into the Frost",
+    reading: 0,
+    enemies: [
+      { type: "skeleton", x: 4, y: 3 },
+      { type: "zombie", x: 7, y: 5 },
+      { type: "skeleton", x: 10, y: 2 },
+      { type: "zombie", x: 3, y: 7 },
+    ],
+    playerStart: { x: 1, y: 5 },
+    exitPos: { x: 12, y: 5 },
+    tileset: "frost1",
+  },
+  {
+    name: "The Skeleton Fields",
+    reading: 1,
+    enemies: [
+      { type: "skeleton", x: 3, y: 2 },
+      { type: "zombie", x: 6, y: 6 },
+      { type: "troll", x: 9, y: 4 },
+      { type: "skeleton", x: 5, y: 8 },
+      { type: "zombie", x: 11, y: 3 },
+    ],
+    playerStart: { x: 1, y: 5 },
+    exitPos: { x: 12, y: 5 },
+    tileset: "frost2",
+  },
+  {
+    name: "The Frost Guardian's Domain",
+    reading: 2,
+    enemies: [
+      { type: "troll", x: 4, y: 3 },
+      { type: "skeleton", x: 7, y: 7 },
+      { type: "zombie", x: 9, y: 2 },
+      { type: "troll", x: 3, y: 6 },
+      { type: "skeleton", x: 11, y: 5 },
+      { type: "boss", x: 7, y: 1 },
+    ],
+    playerStart: { x: 1, y: 8 },
+    exitPos: null,
+    tileset: "frost3",
+  },
+];
+
+const MAX_HP = 5;
+const MAX_SPELLS = 3;
+const XP_PER_ENEMY = 15;
+const XP_PER_BOSS = 50;
+
+// ============================================================
+// TILE RENDERING
+// ============================================================
+function getTileColor(x, y, tileset) {
+  const noise = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453 % 1;
+  if (tileset === "frost1") {
+    if (y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1) return "#3a506b";
+    return noise > 0.7 ? "#cce5ff" : noise > 0.3 ? "#e8f4fd" : "#f0f8ff";
+  }
+  if (tileset === "frost2") {
+    if (y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1) return "#2c3e50";
+    return noise > 0.7 ? "#b0c4de" : noise > 0.3 ? "#d6e6f2" : "#e0ecf5";
+  }
+  if (tileset === "frost3") {
+    if (y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1) return "#1a1a3e";
+    return noise > 0.7 ? "#7ba7cc" : noise > 0.3 ? "#a8c8e8" : "#bdd7ee";
+  }
+  return "#e0ecf5";
+}
+
+function isWall(x, y) {
+  return y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1;
+}
+
+// ============================================================
+// MAIN COMPONENT
+// ============================================================
+function ESLRpg() {
+  const [gameState, setGameState] = useState("title"); // title, reading, riddle, overworld, combat, dice_roll, boss_combat, game_over, stage_clear, victory
+  const [stage, setStage] = useState(0);
+  const [playerPos, setPlayerPos] = useState({ x: 1, y: 5 });
+  const [enemies, setEnemies] = useState([]);
+  const [hp, setHp] = useState(MAX_HP);
+  const [xp, setXp] = useState(0);
+  const [spells, setSpells] = useState(MAX_SPELLS);
+  const [currentEnemy, setCurrentEnemy] = useState(null);
+  const [currentQuestion, setCurrentQuestion] = useState(null);
+  const [diceResult, setDiceResult] = useState(null);
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [showResult, setShowResult] = useState(false);
+  const [isCorrect, setIsCorrect] = useState(false);
+  const [freeTextAnswer, setFreeTextAnswer] = useState("");
+  const [hintUsed, setHintUsed] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const [boosted, setBoosted] = useState(false);
+  const [missedQuestions, setMissedQuestions] = useState([]);
+  const [diceAnimating, setDiceAnimating] = useState(false);
+  const [scrollPos, setScrollPos] = useState(0);
+  const [bossGrading, setBossGrading] = useState(false);
+  const [bossGrade, setBossGrade] = useState(null);
+  const containerRef = useRef(null);
+
+  // Initialize stage
+  const initStage = useCallback((stageIdx) => {
+    const s = STAGES[stageIdx];
+    setStage(stageIdx);
+    setPlayerPos({ ...s.playerStart });
+    setEnemies(s.enemies.map((e, i) => ({ ...e, id: i, alive: true })));
+    setGameState("reading");
+    setScrollPos(0);
+    setHintUsed(false);
+    setShowHint(false);
+    setBoosted(false);
+  }, []);
+
+  // Key handler
+  useEffect(() => {
+    if (gameState !== "overworld") return;
+    const handle = (e) => {
+      const dirs = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0], w: [0,-1], s: [0,1], a: [-1,0], d: [1,0] };
+      const dir = dirs[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      setPlayerPos(prev => {
+        const nx = prev.x + dir[0];
+        const ny = prev.y + dir[1];
+        if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H || isWall(nx, ny)) return prev;
+        // Check enemy collision
+        const enemy = enemies.find(en => en.alive && en.x === nx && en.y === ny);
+        if (enemy) {
+          setCurrentEnemy(enemy);
+          setGameState("dice_roll");
+          setDiceResult(null);
+          setSelectedAnswer(null);
+          setShowResult(false);
+          setFreeTextAnswer("");
+          setHintUsed(false);
+          setShowHint(false);
+          setBoosted(false);
+          return prev;
+        }
+        // Check exit
+        const s = STAGES[stage];
+        if (s.exitPos && nx === s.exitPos.x && ny === s.exitPos.y) {
+          const allDead = enemies.every(en => !en.alive);
+          if (allDead) {
+            setGameState("stage_clear");
+          }
+          return prev;
+        }
+        return { x: nx, y: ny };
+      });
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [gameState, enemies, stage]);
+
+  // Roll dice
+  const rollDice = () => {
+    setDiceAnimating(true);
+    let count = 0;
+    const interval = setInterval(() => {
+      setDiceResult(Math.ceil(Math.random() * 6));
+      count++;
+      if (count > 12) {
+        clearInterval(interval);
+        const finalRoll = Math.ceil(Math.random() * 6);
+        setDiceResult(finalRoll);
+        setDiceAnimating(false);
+        // Pause 1 second so player can see the result
+        setTimeout(() => {
+          let diff = finalRoll <= 2 ? 1 : finalRoll <= 4 ? 2 : 3;
+          if (boosted) diff = Math.min(diff + 1, 3);
+          generateQuestion(diff);
+        }, 1000);
+      }
+    }, 80);
+  };
+
+  const generateQuestion = (difficulty) => {
+    if (!currentEnemy) return;
+    const eType = ENEMY_TYPES[currentEnemy.type];
+    let q;
+    if (eType.qType === "grammar") {
+      const pool = GRAMMAR_QUESTIONS[difficulty] || GRAMMAR_QUESTIONS[1];
+      q = pool[Math.floor(Math.random() * pool.length)];
+    } else if (eType.qType === "vocab") {
+      q = generateVocabQuestion(difficulty);
+    } else if (eType.qType === "sentence") {
+      const pool = TROLL_PROMPTS[difficulty] || TROLL_PROMPTS[1];
+      q = pool[Math.floor(Math.random() * pool.length)];
+    } else if (eType.qType === "boss") {
+      q = BOSS_QUESTION;
+    }
+    setCurrentQuestion(q);
+    if (eType.qType === "boss") {
+      setGameState("boss_combat");
+    } else {
+      setGameState("combat");
+    }
+  };
+
+  const submitAnswer = (answer) => {
+    if (showResult) return;
+    setSelectedAnswer(answer);
+    const correct = answer === currentQuestion.answer;
+    setIsCorrect(correct);
+    setShowResult(true);
+    if (!correct) {
+      setHp(prev => prev - 1);
+      setMissedQuestions(prev => [...prev, { ...currentQuestion, playerAnswer: answer }]);
+    } else {
+      setXp(prev => prev + (boosted ? XP_PER_ENEMY + 5 : XP_PER_ENEMY));
+    }
+  };
+
+  const submitFreeText = () => {
+    if (!freeTextAnswer.trim()) return;
+    // For prototype, free text is auto-accepted but tutor can review
+    setIsCorrect(true);
+    setShowResult(true);
+    setXp(prev => prev + (boosted ? XP_PER_ENEMY + 5 : XP_PER_ENEMY));
+  };
+
+  const submitBoss = async () => {
+    if (!freeTextAnswer.trim()) return;
+    setBossGrading(true);
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: `You are an ESL teacher grading a Russian-speaking upper-intermediate student's writing exercise. The student is playing an RPG game and must defeat the Frost Guardian.
+
+THE TASK WAS:
+${BOSS_QUESTION.prompt}
+
+THE STUDENT WROTE:
+"${freeTextAnswer}"
+
+Grade this response. Be encouraging but honest. Check specifically for:
+1. Past perfect usage (did they use it at least 3 times correctly?)
+2. Article usage (a/an/the — Russian speakers often drop these)
+3. Vocabulary word usage (at least 3 from their studies)
+4. Dependent clause usage (although, because, before, after, unless, while)
+5. Common error: "should to" instead of "should" — flag if present
+
+Respond in this exact JSON format only, no other text:
+{"pass": true/false, "score": 1-10, "feedback": "Your feedback here. Be specific about what was good and what needs work. Keep it under 100 words.", "corrections": ["List specific corrections if any"]}`
+          }],
+        })
+      });
+      const data = await response.json();
+      const text = data.content.map(i => i.text || "").join("");
+      const clean = text.replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(clean);
+      setBossGrade(parsed);
+      setIsCorrect(parsed.pass);
+      setShowResult(true);
+      if (parsed.pass) {
+        setXp(prev => prev + XP_PER_BOSS);
+      } else {
+        setHp(prev => prev - 2);
+        setMissedQuestions(prev => [...prev, { prompt: BOSS_QUESTION.prompt, playerAnswer: freeTextAnswer, explanation: parsed.feedback }]);
+      }
+    } catch (err) {
+      // Fallback: accept the answer if API fails
+      setBossGrade({ pass: true, score: 7, feedback: "The Frost Guardian could not evaluate your response (API connection issue), but accepts your courage! Ask your tutor to review your answer.", corrections: [] });
+      setIsCorrect(true);
+      setShowResult(true);
+      setXp(prev => prev + XP_PER_BOSS);
+    }
+    setBossGrading(false);
+  };
+
+  const closeCombat = () => {
+    if (isCorrect && currentEnemy) {
+      setEnemies(prev => prev.map(e => e.id === currentEnemy.id ? { ...e, alive: false } : e));
+      // Check if boss was defeated
+      if (currentEnemy.type === "boss" && isCorrect) {
+        setGameState("victory");
+        return;
+      }
+    }
+    if (hp <= 0) {
+      setGameState("game_over");
+      return;
+    }
+    setCurrentEnemy(null);
+    setCurrentQuestion(null);
+    setGameState("overworld");
+  };
+
+  const useSpell = () => {
+    if (spells <= 0 || hintUsed) return;
+    setSpells(prev => prev - 1);
+    setHintUsed(true);
+    setShowHint(true);
+  };
+
+  const boostDifficulty = () => {
+    if (boosted) return;
+    setBoosted(true);
+  };
+
+  const restartStage = () => {
+    setHp(MAX_HP);
+    setMissedQuestions([]);
+    initStage(stage);
+  };
+
+  const nextStage = () => {
+    if (stage + 1 < STAGES.length) {
+      initStage(stage + 1);
+    } else {
+      setGameState("victory");
+    }
+  };
+
+  // Focus for keyboard
+  useEffect(() => {
+    if (containerRef.current) containerRef.current.focus();
+  }, [gameState]);
+
+  // ============================================================
+  // RENDER
+  // ============================================================
+  const renderPartyHUD = () => (
+    <div style={{ display: "flex", gap: 16, alignItems: "center", padding: "10px 16px", background: "#0d1b2a", borderBottom: "2px solid #1b3a5c", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+        <span style={{ fontSize: 20 }}>⚔️</span>
+        <span style={{ color: "#e0e0e0", fontSize: 13, fontWeight: 700 }}>Olvez</span>
+      </div>
+      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+        <span style={{ fontSize: 20 }}>🧙</span>
+        <span style={{ color: "#9e9eff", fontSize: 13 }}>Livmi</span>
+        <span style={{ color: "#7b7bff", fontSize: 11 }}>({spells} spells)</span>
+      </div>
+      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+        <span style={{ fontSize: 20 }}>🗡️</span>
+        <span style={{ color: "#7ec87e", fontSize: 13 }}>Reilyev</span>
+      </div>
+      <div style={{ marginLeft: "auto", display: "flex", gap: 12, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 2 }}>
+          {Array.from({ length: MAX_HP }).map((_, i) => (
+            <span key={i} style={{ fontSize: 18, opacity: i < hp ? 1 : 0.2 }}>❤️</span>
+          ))}
+        </div>
+        <span style={{ color: "#ffd700", fontSize: 13, fontWeight: 700 }}>XP: {xp}</span>
+      </div>
+    </div>
+  );
+
+  // TITLE SCREEN
+  if (gameState === "title") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a1628 0%, #1a2744 50%, #2a3f5f 100%)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: "'Georgia', serif", color: "#e0ecf5", padding: 20 }}>
+        <div style={{ fontSize: 14, letterSpacing: 6, color: "#7ba7cc", marginBottom: 8, textTransform: "uppercase" }}>Zone I</div>
+        <h1 style={{ fontSize: 32, textAlign: "center", margin: "0 0 8px", color: "#cce5ff", textShadow: "0 0 20px rgba(100,180,255,0.3)" }}>The Frozen Wastes</h1>
+        <h2 style={{ fontSize: 18, fontWeight: 400, color: "#7ba7cc", margin: "0 0 32px", fontStyle: "italic" }}>of Past Perfect</h2>
+        <div style={{ maxWidth: 400, textAlign: "center", fontSize: 14, lineHeight: 1.7, color: "#a0b8d0", marginBottom: 32 }}>
+          <p style={{ margin: "0 0 12px" }}>The Prefect of Presnosovich, <strong style={{ color: "#e0ecf5" }}>Olvez Raityev</strong>, sets forth with his sleepy great uncle <strong style={{ color: "#9e9eff" }}>Livmi Alonikov</strong> and his kid brother <strong style={{ color: "#7ec87e" }}>Reilyev Raityev</strong>.</p>
+          <p style={{ margin: 0 }}>Defeat enemies by answering questions correctly. Watch your HP — too many wrong answers and you'll need to review and try again.</p>
+        </div>
+        <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap", justifyContent: "center" }}>
+          <div style={{ padding: "6px 12px", background: "rgba(212,212,212,0.1)", borderRadius: 6, fontSize: 12, color: "#d4d4d4" }}>💀 Skeleton = Grammar</div>
+          <div style={{ padding: "6px 12px", background: "rgba(107,142,90,0.1)", borderRadius: 6, fontSize: 12, color: "#6b8e5a" }}>🧟 Zombie = Vocabulary</div>
+          <div style={{ padding: "6px 12px", background: "rgba(139,105,20,0.1)", borderRadius: 6, fontSize: 12, color: "#c4a43a" }}>🧌 Troll = Writing</div>
+        </div>
+        <button onClick={() => initStage(0)} style={{ padding: "14px 40px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", letterSpacing: 1 }}>
+          BEGIN JOURNEY
+        </button>
+      </div>
+    );
+  }
+
+  // READING SCREEN
+  if (gameState === "reading") {
+    const reading = STAGE_READINGS[STAGES[stage].reading];
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        {renderPartyHUD()}
+        <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+          <div style={{ fontSize: 12, color: "#7ba7cc", letterSpacing: 4, textTransform: "uppercase", marginBottom: 8 }}>Stage {stage + 1} of {STAGES.length}</div>
+          <h2 style={{ fontSize: 22, color: "#cce5ff", margin: "0 0 20px" }}>{reading.title}</h2>
+          <div style={{ whiteSpace: "pre-wrap", fontSize: 14, lineHeight: 1.8, color: "#c0d0e0", maxWidth: 600 }}>
+            {reading.text}
+          </div>
+        </div>
+        <div style={{ padding: 16, borderTop: "2px solid #1b3a5c", textAlign: "center" }}>
+          <button onClick={() => setGameState(stage === 0 ? "riddle" : "overworld")} style={{ padding: "12px 32px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+            {stage === 0 ? "APPROACH THE DOOR →" : "ENTER THE STAGE →"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // RIDDLE SCREEN
+  if (gameState === "riddle") {
+    const reading = STAGE_READINGS[STAGES[stage].reading];
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        {renderPartyHUD()}
+        <div style={{ flex: 1, padding: "24px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ fontSize: 28, marginBottom: 12 }}>🚪</div>
+          <h3 style={{ color: "#ffd700", fontSize: 16, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: 2 }}>Door Riddle</h3>
+          <p style={{ fontSize: 14, color: "#c0d0e0", textAlign: "center", maxWidth: 500, lineHeight: 1.6, marginBottom: 20 }}>{reading.riddleQuestion}</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", maxWidth: 500 }}>
+            {reading.riddleOptions.map((opt, i) => {
+              const isSelected = selectedAnswer === opt;
+              const correct = opt === reading.riddleAnswer;
+              let bg = "rgba(255,255,255,0.05)";
+              let border = "1px solid rgba(255,255,255,0.1)";
+              if (showResult && isSelected && correct) { bg = "rgba(76,175,80,0.2)"; border = "1px solid #4caf50"; }
+              else if (showResult && isSelected && !correct) { bg = "rgba(244,67,54,0.2)"; border = "1px solid #f44336"; }
+              else if (showResult && correct) { bg = "rgba(76,175,80,0.1)"; border = "1px solid #4caf5088"; }
+              return (
+                <button key={i} onClick={() => {
+                  if (showResult) return;
+                  setSelectedAnswer(opt);
+                  setShowResult(true);
+                  setIsCorrect(opt === reading.riddleAnswer);
+                  if (opt !== reading.riddleAnswer) setHp(prev => prev - 1);
+                }} style={{ padding: "12px 16px", background: bg, border, borderRadius: 8, color: "#e0ecf5", fontSize: 13, cursor: showResult ? "default" : "pointer", textAlign: "left", fontFamily: "inherit", lineHeight: 1.4 }}>
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+          {showResult && (
+            <div style={{ marginTop: 16, padding: 16, background: isCorrect ? "rgba(76,175,80,0.1)" : "rgba(244,67,54,0.1)", borderRadius: 8, maxWidth: 500, width: "100%" }}>
+              <p style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 700, color: isCorrect ? "#4caf50" : "#f44336" }}>{isCorrect ? "The door opens!" : "Not quite..."}</p>
+              <p style={{ margin: 0, fontSize: 13, color: "#c0d0e0", lineHeight: 1.5 }}>{reading.riddleExplanation}</p>
+              <button onClick={() => {
+                if (isCorrect || hp > 0) {
+                  setShowResult(false);
+                  setSelectedAnswer(null);
+                  if (isCorrect) setGameState("overworld");
+                  // If wrong, they try again
+                } else {
+                  setGameState("game_over");
+                }
+              }} style={{ marginTop: 12, padding: "10px 24px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                {isCorrect ? "ENTER THE STAGE →" : "TRY AGAIN"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // OVERWORLD
+  if (gameState === "overworld") {
+    const s = STAGES[stage];
+    const allDead = enemies.every(e => !e.alive);
+    return (
+      <div ref={containerRef} tabIndex={0} style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column", outline: "none" }}>
+        {renderPartyHUD()}
+        <div style={{ padding: "8px 16px", fontSize: 12, color: "#7ba7cc" }}>
+          Stage {stage + 1}: {s.name} {allDead && s.exitPos ? " — All enemies defeated! Find the exit ✦" : ` — ${enemies.filter(e => e.alive).length} enemies remaining`}
+        </div>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
+          <div style={{ position: "relative", border: "2px solid #1b3a5c" }}>
+            {/* Tiles */}
+            {Array.from({ length: MAP_H }).map((_, y) =>
+              Array.from({ length: MAP_W }).map((_, x) => (
+                <div key={`${x}-${y}`} style={{
+                  position: "absolute", left: x * TILE_SIZE, top: y * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE,
+                  background: getTileColor(x, y, s.tileset),
+                  borderRight: "1px solid rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.03)",
+                }} />
+              ))
+            )}
+            {/* Exit */}
+            {s.exitPos && (
+              <div style={{
+                position: "absolute", left: s.exitPos.x * TILE_SIZE, top: s.exitPos.y * TILE_SIZE,
+                width: TILE_SIZE, height: TILE_SIZE, display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 24, opacity: allDead ? 1 : 0.3, transition: "opacity 0.3s",
+              }}>🚪</div>
+            )}
+            {/* Enemies */}
+            {enemies.filter(e => e.alive).map(e => (
+              <div key={e.id} style={{
+                position: "absolute", left: e.x * TILE_SIZE, top: e.y * TILE_SIZE,
+                width: TILE_SIZE, height: TILE_SIZE, display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: e.type === "boss" ? 28 : 22, zIndex: 2,
+              }}>
+                {ENEMY_TYPES[e.type].symbol}
+              </div>
+            ))}
+            {/* Player party */}
+            <div style={{
+              position: "absolute", left: playerPos.x * TILE_SIZE, top: playerPos.y * TILE_SIZE,
+              width: TILE_SIZE, height: TILE_SIZE, display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 22, zIndex: 10, transition: "left 0.1s, top 0.1s",
+            }}>⚔️</div>
+            {/* Uncle behind */}
+            <div style={{
+              position: "absolute", left: (playerPos.x - 1) * TILE_SIZE, top: playerPos.y * TILE_SIZE,
+              width: TILE_SIZE, height: TILE_SIZE, display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 18, zIndex: 9, opacity: 0.8, transition: "left 0.15s, top 0.15s",
+            }}>🧙</div>
+            {/* Brother behind uncle */}
+            <div style={{
+              position: "absolute", left: (playerPos.x - 2) * TILE_SIZE, top: playerPos.y * TILE_SIZE,
+              width: TILE_SIZE, height: TILE_SIZE, display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 16, zIndex: 8, opacity: 0.7, transition: "left 0.2s, top 0.2s",
+            }}>🗡️</div>
+            {/* Map size */}
+            <div style={{ width: MAP_W * TILE_SIZE, height: MAP_H * TILE_SIZE }} />
+          </div>
+        </div>
+        <div style={{ padding: "8px 16px", fontSize: 11, color: "#5a7a9a", textAlign: "center" }}>
+          Arrow keys or WASD to move • Walk into enemies to fight
+        </div>
+      </div>
+    );
+  }
+
+  // DICE ROLL
+  if (gameState === "dice_roll") {
+    const eType = currentEnemy ? ENEMY_TYPES[currentEnemy.type] : null;
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        {renderPartyHUD()}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <div style={{ fontSize: 40, marginBottom: 8 }}>{eType?.symbol}</div>
+          <h3 style={{ margin: "0 0 4px", color: "#cce5ff", fontSize: 18 }}>{eType?.name} appears!</h3>
+          <p style={{ margin: "0 0 24px", fontSize: 12, color: "#7ba7cc" }}>
+            {eType?.qType === "grammar" ? "Grammar Challenge" : eType?.qType === "vocab" ? "Vocabulary Challenge" : eType?.qType === "sentence" ? "Writing Challenge" : "BOSS BATTLE"}
+          </p>
+
+          {/* Boost option */}
+          {!boosted && eType?.qType !== "boss" && (
+            <button onClick={boostDifficulty} style={{ marginBottom: 16, padding: "8px 16px", background: "rgba(126,200,126,0.15)", border: "1px solid #7ec87e", borderRadius: 6, color: "#7ec87e", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
+              🗡️ Reilyev: "Make it harder!" (+5 bonus XP)
+            </button>
+          )}
+          {boosted && <p style={{ color: "#7ec87e", fontSize: 12, marginBottom: 16 }}>🗡️ Reilyev boosted the difficulty!</p>}
+
+          <div style={{ width: 80, height: 80, background: "#1b3a5c", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, fontWeight: 700, color: "#ffd700", marginBottom: 20, border: "2px solid #2a5a8c", transition: "transform 0.1s", transform: diceAnimating ? `rotate(${Math.random() * 30 - 15}deg)` : "none" }}>
+            {diceResult || "?"}
+          </div>
+
+          {eType?.qType === "boss" ? (
+            <button onClick={() => { setDiceResult(6); generateQuestion(3); }} style={{ padding: "12px 32px", background: "#f44336", color: "#fff", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              ⚔️ FACE THE FROST GUARDIAN
+            </button>
+          ) : (
+            <button onClick={rollDice} disabled={diceAnimating} style={{ padding: "12px 32px", background: diceAnimating ? "#555" : "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: diceAnimating ? "default" : "pointer", fontFamily: "inherit" }}>
+              {diceAnimating ? "Rolling..." : "🎲 ROLL FOR DIFFICULTY"}
+            </button>
+          )}
+
+          {diceResult && !diceAnimating && eType?.qType !== "boss" && (
+            <p style={{ marginTop: 12, fontSize: 12, color: "#c0d0e0" }}>
+              Rolled {diceResult} → {diceResult <= 2 ? "Medium" : diceResult <= 4 ? "Hard" : "Harder"} difficulty{boosted ? " (boosted!)" : ""}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // COMBAT SCREEN
+  if (gameState === "combat" && currentQuestion) {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        {renderPartyHUD()}
+        <div style={{ flex: 1, padding: 24, display: "flex", flexDirection: "column", alignItems: "center", overflow: "auto" }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>{currentEnemy ? ENEMY_TYPES[currentEnemy.type].symbol : ""}</div>
+          <div style={{ whiteSpace: "pre-wrap", fontSize: 14, color: "#e0ecf5", textAlign: "center", maxWidth: 500, lineHeight: 1.6, marginBottom: 20, background: "rgba(255,255,255,0.05)", padding: 16, borderRadius: 8 }}>
+            {currentQuestion.prompt}
+          </div>
+
+          {/* Hint */}
+          {showHint && (
+            <div style={{ marginBottom: 16, padding: 12, background: "rgba(158,158,255,0.1)", borderRadius: 8, maxWidth: 500, width: "100%" }}>
+              <p style={{ margin: 0, fontSize: 13, color: "#9e9eff" }}>🧙 Livmi wakes up briefly: "{currentQuestion.hint}"</p>
+            </div>
+          )}
+
+          {currentQuestion.type === "multiple_choice" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", maxWidth: 500 }}>
+              {currentQuestion.options.map((opt, i) => {
+                const isSelected = selectedAnswer === opt;
+                const correct = opt === currentQuestion.answer;
+                let bg = "rgba(255,255,255,0.05)";
+                let border = "1px solid rgba(255,255,255,0.1)";
+                if (showResult && isSelected && correct) { bg = "rgba(76,175,80,0.2)"; border = "1px solid #4caf50"; }
+                else if (showResult && isSelected && !correct) { bg = "rgba(244,67,54,0.2)"; border = "1px solid #f44336"; }
+                else if (showResult && correct) { bg = "rgba(76,175,80,0.1)"; border = "1px solid #4caf5088"; }
+                return (
+                  <button key={i} onClick={() => submitAnswer(opt)} style={{ padding: "12px 16px", background: bg, border, borderRadius: 8, color: "#e0ecf5", fontSize: 13, cursor: showResult ? "default" : "pointer", textAlign: "left", fontFamily: "inherit" }}>
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ width: "100%", maxWidth: 500 }}>
+              <textarea value={freeTextAnswer} onChange={e => setFreeTextAnswer(e.target.value)} disabled={showResult} placeholder="Write your answer here..." style={{ width: "100%", minHeight: 100, padding: 12, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, color: "#e0ecf5", fontSize: 13, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+              {!showResult && (
+                <button onClick={submitFreeText} style={{ marginTop: 8, padding: "10px 24px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                  SUBMIT ANSWER
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Spell button */}
+          {!showResult && !hintUsed && spells > 0 && (
+            <button onClick={useSpell} style={{ marginTop: 12, padding: "8px 16px", background: "rgba(158,158,255,0.1)", border: "1px solid #9e9eff", borderRadius: 6, color: "#9e9eff", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
+              🧙 Wake Uncle Livmi for a hint ({spells} remaining)
+            </button>
+          )}
+
+          {showResult && (
+            <div style={{ marginTop: 16, padding: 16, background: isCorrect ? "rgba(76,175,80,0.1)" : "rgba(244,67,54,0.1)", borderRadius: 8, maxWidth: 500, width: "100%" }}>
+              <p style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 700, color: isCorrect ? "#4caf50" : "#f44336" }}>
+                {isCorrect ? (currentQuestion.type === "free_text" ? "Answer submitted! ✓" : "Correct! ⚔️") : "Wrong answer! 💔 -1 HP"}
+              </p>
+              <p style={{ margin: 0, fontSize: 13, color: "#c0d0e0", lineHeight: 1.5 }}>{currentQuestion.explanation}</p>
+              {currentQuestion.type === "free_text" && currentQuestion.sampleAnswer && (
+                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#7ba7cc" }}>Sample answer: "{currentQuestion.sampleAnswer}"</p>
+              )}
+              <button onClick={closeCombat} style={{ marginTop: 12, padding: "10px 24px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                CONTINUE →
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // BOSS COMBAT
+  if (gameState === "boss_combat") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a1628, #1a1a3e)", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        {renderPartyHUD()}
+        <div style={{ flex: 1, padding: 24, display: "flex", flexDirection: "column", alignItems: "center", overflow: "auto" }}>
+          <div style={{ fontSize: 48, marginBottom: 8 }}>🏔️</div>
+          <h3 style={{ color: "#ffd700", fontSize: 18, margin: "0 0 4px" }}>THE FROST GUARDIAN</h3>
+          <p style={{ color: "#7ba7cc", fontSize: 12, margin: "0 0 20px" }}>BOSS BATTLE — Prove your mastery!</p>
+
+          <div style={{ whiteSpace: "pre-wrap", fontSize: 14, color: "#e0ecf5", textAlign: "left", maxWidth: 520, lineHeight: 1.7, marginBottom: 20, background: "rgba(255,255,255,0.05)", padding: 20, borderRadius: 8, border: "1px solid rgba(255,215,0,0.2)" }}>
+            {BOSS_QUESTION.prompt}
+          </div>
+
+          {showHint && (
+            <div style={{ marginBottom: 16, padding: 12, background: "rgba(158,158,255,0.1)", borderRadius: 8, maxWidth: 520, width: "100%" }}>
+              <p style={{ margin: 0, fontSize: 13, color: "#9e9eff" }}>🧙 Livmi: "{BOSS_QUESTION.hint}"</p>
+            </div>
+          )}
+
+          {!showResult && (
+            <>
+              <textarea value={freeTextAnswer} onChange={e => setFreeTextAnswer(e.target.value)} placeholder="Write your response to the Frost Guardian..." style={{ width: "100%", maxWidth: 520, minHeight: 140, padding: 14, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 8, color: "#e0ecf5", fontSize: 14, fontFamily: "inherit", resize: "vertical", lineHeight: 1.6, boxSizing: "border-box" }} />
+              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", justifyContent: "center" }}>
+                <button onClick={submitBoss} disabled={bossGrading} style={{ padding: "12px 28px", background: bossGrading ? "#555" : "#ffd700", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: bossGrading ? "default" : "pointer", fontFamily: "inherit" }}>
+                  {bossGrading ? "The Guardian evaluates..." : "⚔️ SUBMIT TO THE GUARDIAN"}
+                </button>
+                {!hintUsed && spells > 0 && (
+                  <button onClick={useSpell} style={{ padding: "10px 16px", background: "rgba(158,158,255,0.1)", border: "1px solid #9e9eff", borderRadius: 6, color: "#9e9eff", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
+                    🧙 Hint ({spells})
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {showResult && bossGrade && (
+            <div style={{ marginTop: 16, padding: 20, background: bossGrade.pass ? "rgba(76,175,80,0.1)" : "rgba(244,67,54,0.1)", borderRadius: 8, maxWidth: 520, width: "100%", border: `1px solid ${bossGrade.pass ? "#4caf50" : "#f44336"}33` }}>
+              <p style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 700, color: bossGrade.pass ? "#4caf50" : "#f44336" }}>
+                {bossGrade.pass ? "THE FROST GUARDIAN YIELDS!" : "The Guardian is not convinced..."}
+              </p>
+              <p style={{ margin: "0 0 12px", fontSize: 13, color: "#ffd700" }}>Score: {bossGrade.score}/10</p>
+              <p style={{ margin: "0 0 8px", fontSize: 13, color: "#c0d0e0", lineHeight: 1.6 }}>{bossGrade.feedback}</p>
+              {bossGrade.corrections && bossGrade.corrections.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <p style={{ margin: "0 0 4px", fontSize: 12, color: "#7ba7cc", fontWeight: 700 }}>Corrections:</p>
+                  {bossGrade.corrections.map((c, i) => (
+                    <p key={i} style={{ margin: "2px 0", fontSize: 12, color: "#a0b8d0" }}>• {c}</p>
+                  ))}
+                </div>
+              )}
+              <button onClick={closeCombat} style={{ marginTop: 14, padding: "12px 28px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                {bossGrade.pass ? "CLAIM VICTORY →" : "RETURN & TRY AGAIN"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // STAGE CLEAR
+  if (gameState === "stage_clear") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <div style={{ fontSize: 48, marginBottom: 16 }}>✦</div>
+        <h2 style={{ color: "#ffd700", fontSize: 24, margin: "0 0 8px" }}>Stage Clear!</h2>
+        <p style={{ color: "#7ba7cc", fontSize: 14, margin: "0 0 24px" }}>The party advances deeper into the Frozen Wastes...</p>
+        <p style={{ color: "#e0ecf5", fontSize: 16, margin: "0 0 8px" }}>XP Earned: {xp}</p>
+        <p style={{ color: "#c0d0e0", fontSize: 13, margin: "0 0 24px" }}>HP Remaining: {hp}/{MAX_HP}</p>
+        <button onClick={nextStage} style={{ padding: "14px 36px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          CONTINUE TO STAGE {stage + 2} →
+        </button>
+      </div>
+    );
+  }
+
+  // VICTORY
+  if (gameState === "victory") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "linear-gradient(180deg, #0a1628, #1a2744)", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <div style={{ fontSize: 56, marginBottom: 16 }}>👑</div>
+        <h2 style={{ color: "#ffd700", fontSize: 28, margin: "0 0 8px", textAlign: "center" }}>The Frozen Wastes Are Conquered!</h2>
+        <p style={{ color: "#7ba7cc", fontSize: 14, margin: "0 0 24px", textAlign: "center", maxWidth: 400 }}>
+          Olvez Raityev, the Prefect of Presnosovich, has mastered the Past Perfect and emerged victorious!
+        </p>
+        <div style={{ background: "rgba(255,255,255,0.05)", padding: 20, borderRadius: 8, marginBottom: 20, textAlign: "center" }}>
+          <p style={{ margin: "0 0 4px", fontSize: 16, color: "#ffd700" }}>Final XP: {xp}</p>
+          <p style={{ margin: 0, fontSize: 13, color: "#c0d0e0" }}>HP Remaining: {hp}/{MAX_HP} • Spells Used: {MAX_SPELLS - spells}</p>
+        </div>
+        <button onClick={() => { setHp(MAX_HP); setXp(0); setSpells(MAX_SPELLS); setMissedQuestions([]); setGameState("title"); }} style={{ padding: "14px 36px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          PLAY AGAIN
+        </button>
+      </div>
+    );
+  }
+
+  // GAME OVER
+  if (gameState === "game_over") {
+    return (
+      <div style={{ width: "100%", minHeight: 500, background: "#0d1b2a", fontFamily: "'Georgia', serif", color: "#e0ecf5", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, padding: 24, overflow: "auto" }}>
+          <div style={{ textAlign: "center", marginBottom: 24 }}>
+            <div style={{ fontSize: 48, marginBottom: 8 }}>💀</div>
+            <h2 style={{ color: "#f44336", fontSize: 24, margin: "0 0 8px" }}>The Party Has Fallen!</h2>
+            <p style={{ color: "#c0d0e0", fontSize: 14 }}>Review the questions below before trying again.</p>
+          </div>
+
+          {missedQuestions.length > 0 && (
+            <div style={{ maxWidth: 520, margin: "0 auto" }}>
+              <h3 style={{ color: "#ffd700", fontSize: 16, margin: "0 0 12px" }}>📋 Review Sheet</h3>
+              {missedQuestions.map((q, i) => (
+                <div key={i} style={{ marginBottom: 16, padding: 14, background: "rgba(255,255,255,0.05)", borderRadius: 8 }}>
+                  <p style={{ margin: "0 0 6px", fontSize: 13, color: "#e0ecf5", whiteSpace: "pre-wrap" }}>{q.prompt}</p>
+                  {q.playerAnswer && <p style={{ margin: "0 0 4px", fontSize: 12, color: "#f44336" }}>Your answer: {q.playerAnswer}</p>}
+                  {q.answer && <p style={{ margin: "0 0 4px", fontSize: 12, color: "#4caf50" }}>Correct answer: {q.answer}</p>}
+                  <p style={{ margin: 0, fontSize: 12, color: "#7ba7cc", lineHeight: 1.5 }}>{q.explanation}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ textAlign: "center", marginTop: 16 }}>
+            <button onClick={restartStage} style={{ padding: "14px 36px", background: "#4fc3f7", color: "#0a1628", border: "none", borderRadius: 8, fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              🔄 TRY STAGE {stage + 1} AGAIN
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(React.createElement(ESLRpg));
+</script>
+</body>
+</html>
